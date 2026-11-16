@@ -174,6 +174,8 @@ SignPath は「CI 上でこのリポジトリのソースから自動ビルド�
         1 回では済まない（＝リリースごとに承認が 2 回）
       - 署名ステップは environment（例 `release`）で保護し、main/タグからのみ実行できるようにする
 - [ ] 🤖 署名後の検証ステップ: `Get-AuthenticodeSignature` が `Valid`、発行者が SignPath Foundation
+- [ ] 🤖 「Attest build provenance」ステップを**署名の後ろ**に移す（証明はハッシュに付くので、
+      署名前に証明すると配布物と合わなくなる）
 
 ## 5. リリースごとの署名承認の流れ（運用開始後）
 
@@ -182,8 +184,28 @@ SignPath は「CI 上でこのリポジトリのソースから自動ビルド�
 3. 👤 SignPath から承認依頼が届く → **ビルド元のコミットが main の想定コミットか**を確認して承認（1 回目: Mojicast.exe）
 4. 👤 2 回目の承認（setup.exe）
 5. 🤖 署名済み artifact で `smoke_test.ps1` を回す（Zip 版・インストーラ版）
-6. 👤 `gh release create` で署名済みの Zip / setup.exe / setup.zip を公開（Mac 版は従来通り）
-7. 👤 BOOTH・プロダクトページの更新（従来通り）
+6. 🤖 公開するファイルの来歴を確認する（下の「来歴の確認」）
+7. 👤 `gh release create` で署名済みの Zip / setup.exe / setup.zip を公開（Mac 版は従来通り）
+8. 👤 BOOTH・プロダクトページの更新（従来通り）
+
+### 来歴の確認（artifact attestation・署名の承認前から毎回）
+
+ワークフローが配布物 3 つ（zip / setup.exe / setup.zip）に、GitHub の署名付きの
+「このリポジトリの release-build-windows.yml が、このコミットから作った」という証明を付けている。
+Release に上げる直前の手元のファイルで、次が 3 つとも通ることを確かめる。
+手元ビルドのファイルや、ダウンロード後に作り直したファイルを間違えて上げると、ここで落ちる。
+
+```powershell
+$v = "1.2.1"
+"Mojicast-v$v-win-x64.zip", "Mojicast-v$v-win-x64-setup.exe", "Mojicast-v$v-win-x64-setup.zip" | ForEach-Object {
+  gh attestation verify $_ --repo ishiki-emo/mojicast `
+    --signer-workflow ishiki-emo/mojicast/.github/workflows/release-build-windows.yml
+}
+```
+
+出力の `Source Repository Ref` が `refs/heads/main`、コミットが今回のリリースのコミットであることも見る。
+証明は GitHub 上に残り続ける（Actions のログや artifact と違って期限切れにならない）。
+一覧は <https://github.com/ishiki-emo/mojicast/attestations>。
 
 承認で見るべき点（SignPath の条件より: ビルドスクリプトと CI 設定の変更は特に注意）:
 - 前回リリースから `.github/workflows/`、`Mojicast.spec`、`build_bundle.ps1`、

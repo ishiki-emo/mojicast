@@ -10,6 +10,10 @@
 # - 署名ステップは入っていない（申請が通ってから追加する。docs/RELEASE_SIGNING.md 参照）。
 # - workflow_dispatch のワークフローは、既定ブランチ（main）にこのファイルが入るまで
 #   Actions 画面に「Run workflow」ボタンが出ない。
+# - 配布物 3 つにビルド来歴の証明（artifact attestation）を付ける。「このリポジトリの
+#   このワークフローが、このコミットから作った」ことを GitHub が署名付きで記録し、誰でも
+#   `gh attestation verify` で確かめられる。artifact を手でダウンロード → Release に上げ直しても
+#   中身が同じなら検証は通る（手順は docs/RELEASE_SIGNING.md の 5 章）。
 name: Release build (Windows, manual)
 
 on:
@@ -42,6 +46,11 @@ jobs:
     # 再現性のためイメージは固定する（windows-latest は予告なく中身が変わる）
     runs-on: windows-2022
     timeout-minutes: 120
+    # attestation 用。id-token = Sigstore への署名に使う OIDC トークン、attestations = 記録の保存先
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
     defaults:
       run:
         shell: pwsh
@@ -195,6 +204,16 @@ jobs:
             $vi = (Get-Item $f).VersionInfo
             Write-Host "$f : ProductName=[$($vi.ProductName)] ProductVersion=[$($vi.ProductVersion)] FileVersion=[$($vi.FileVersion)]"
           }
+
+      # 証明はファイルのハッシュに対して付くので、中身が変わる処理（SignPath の署名など）を
+      # 足すときは、このステップを必ずその後ろに置く（署名前のハッシュで証明しても配布物と合わない）
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
+        with:
+          subject-path: |
+            Mojicast-v${{ steps.ver.outputs.version }}-win-x64.zip
+            Mojicast-v${{ steps.ver.outputs.version }}-win-x64-setup.exe
+            Mojicast-v${{ steps.ver.outputs.version }}-win-x64-setup.zip
 
       - name: Upload artifacts (unsigned)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
