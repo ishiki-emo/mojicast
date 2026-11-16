@@ -199,11 +199,16 @@ Release に上げる直前の手元のファイルで、次が 3 つとも通る
 $v = "1.2.1"
 "Mojicast-v$v-win-x64.zip", "Mojicast-v$v-win-x64-setup.exe", "Mojicast-v$v-win-x64-setup.zip" | ForEach-Object {
   gh attestation verify $_ --repo ishiki-emo/mojicast `
-    --signer-workflow ishiki-emo/mojicast/.github/workflows/release-build-windows.yml
+    --signer-workflow ishiki-emo/mojicast/.github/workflows/release-build-windows.yml `
+    --source-ref refs/heads/main
+  if ($LASTEXITCODE -ne 0) { throw "来歴の確認に失敗: $_" }
 }
 ```
 
-出力の `Source Repository Ref` が `refs/heads/main`、コミットが今回のリリースのコミットであることも見る。
+`--source-ref refs/heads/main` で、main 以外（試運転ブランチなど）からのビルドは落ちる。
+ビルド元のコミットまで縛るなら `--source-digest <main のコミット SHA>` を足す。
+試運転（2026-11-16・run 43803497356）で、CI の成果物 3 つは通り、公開済みの v1.2.0（証明なし）・
+1 バイト書き換えたファイル・試運転ブランチ発のファイルに `--source-ref refs/heads/main` を付けたもの、はいずれも落ちることを確認済み。
 証明は GitHub 上に残り続ける（Actions のログや artifact と違って期限切れにならない）。
 一覧は <https://github.com/ishiki-emo/mojicast/attestations>。
 
