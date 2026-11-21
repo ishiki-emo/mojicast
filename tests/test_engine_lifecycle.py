@@ -77,6 +77,9 @@ class ControlledEngine(CaptionEngine):
     def _build_glossary(self, _cfg):
         return None
 
+    def _hotword_entries(self, _cfg):
+        return []
+
     def _resolve_sources(self, _cfg):
         return [(None, "", True)]
 
@@ -365,6 +368,71 @@ class MaskedLineTranslationTests(unittest.TestCase):
             wordstore.merged_banned = original
         self.assertEqual(mask("これはひみつです"), "これは○○○です")  # 変化する
         self.assertEqual(mask("これはふつうです"), "これはふつうです")  # 変化しない
+
+
+class RefreshWordsTests(unittest.TestCase):
+    """単語セットの切替を、動作中の認識へ止めずに反映する（Stream Deck・GUI 共通）。"""
+
+    BANNED = {"": ["きょうつう"], "A": ["ひみつ"], "B": ["ないしょ"]}
+    HOT = {"": [], "A": [("癒色えも", "いしきえも", None)], "B": [("癒色えも", "いしきえも", None)],
+           "C": [("ステラ", "すてら", None)]}
+
+    def setUp(self):
+        import wordstore
+        saved = (wordstore.merged_banned, wordstore.merged_glossary, wordstore.merged_hotwords)
+        self.addCleanup(lambda: (setattr(wordstore, "merged_banned", saved[0]),
+                                 setattr(wordstore, "merged_glossary", saved[1]),
+                                 setattr(wordstore, "merged_hotwords", saved[2])))
+        wordstore.merged_banned = lambda profile="": self.BANNED[""] + self.BANNED.get(profile, [])
+        wordstore.merged_glossary = lambda profile="": [("あ", "A")] if profile == "A" else []
+        wordstore.merged_hotwords = lambda profile="": list(self.HOT.get(profile, []))
+
+    def _running_engine(self, profile):
+        """認識ループの代わりに、止めるまで生きているだけのスレッドを持つエンジン"""
+        engine = CaptionEngine()
+        stop = threading.Event()
+        self.addCleanup(stop.set)
+        engine._thread = threading.Thread(target=stop.wait, daemon=True)
+        engine._thread.start()
+        engine._lifecycle_state = "running"
+        engine._session_cfg = {"word_profile": profile, "mask_char": "○"}
+        engine._hw_baked = tuple(self.HOT[profile])
+        engine._build_words(engine._session_cfg)
+        return engine
+
+    def test_does_nothing_when_not_running(self):
+        engine = CaptionEngine()
+        self.assertIsNone(engine.refresh_words({"word_profile": "A"}))
+        self.assertIsNone(engine._mask)
+
+    def test_switch_swaps_mask_and_glossary_without_restart(self):
+        engine = self._running_engine("A")
+        self.assertEqual(engine._mask("ひみつとないしょ"), "○○○とないしょ")
+        # 認識させる単語が同じセット同士なら再起動は要らない
+        self.assertIs(engine.refresh_words({"word_profile": "B", "mask_char": "●"}), False)
+        self.assertEqual(engine._mask("ひみつとないしょ"), "ひみつと●●●●")
+        self.assertEqual(engine._mask("きょうつう"), "●●●●●")      # 共通は残る
+        self.assertIsNone(engine._gloss)
+        self.assertEqual(engine._session_cfg["word_profile"], "B")
+
+    def test_switch_reports_restart_only_when_hotwords_change(self):
+        engine = self._running_engine("A")
+        self.assertIs(engine.refresh_words({"word_profile": "C"}), True)
+        # 表記置換は認識モデルと違って止めずに差し替わる
+        self.assertEqual(engine._replacer("すてらさん"), "ステラさん")
+        self.assertIs(engine.refresh_words({"word_profile": "A"}), False)
+        self.assertEqual(engine._replacer("いしきえもです"), "癒色えもです")
+
+    def test_switch_to_common_only_clears_replacer(self):
+        engine = self._running_engine("A")
+        self.assertIs(engine.refresh_words({"word_profile": ""}), True)
+        self.assertIsNone(engine._replacer)
+        self.assertEqual(engine._mask("ひみつ"), "ひみつ")
+
+    def test_models_without_hotword_support_never_ask_for_restart(self):
+        engine = self._running_engine("A")
+        engine._asr_caps = {**engine._asr_caps, "hotwords": False}
+        self.assertIs(engine.refresh_words({"word_profile": "C"}), False)
 
 
 class TranslationFallbackTests(unittest.TestCase):

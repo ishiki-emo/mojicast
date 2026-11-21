@@ -203,6 +203,24 @@ export class BoxAction extends MojicastAction {
 	}
 }
 
+@action({ UUID: "com.ishiki-emo.mojicast.word-set" })
+export class WordSetAction extends MojicastAction {
+	protected body(s: Settings) {
+		return s.id ? { action: "word_profile", id: s.id } : null;
+	}
+	protected override isOn(st: DeckState, s: Settings) {
+		return st.word_profile === s.id;
+	}
+	protected override label(st: DeckState, s: Settings) {
+		return s.id ? nameOf(st.word_profiles ?? [], s.id) : undefined;
+	}
+	protected override choices(st: DeckState) {
+		if (!st.word_profiles)
+			return [{ value: "", label: "（Mojicast を最新版に更新すると使えます）", disabled: true }];
+		return pick(st.word_profiles);
+	}
+}
+
 @action({ UUID: "com.ishiki-emo.mojicast.random" })
 export class RandomAction extends MojicastAction {
 	protected body(s: Settings) {

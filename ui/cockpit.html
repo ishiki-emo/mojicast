@@ -817,7 +817,8 @@
   }
 
   // 表示だけで完結し、認識エンジンを再開始しなくても反映される設定。
-  const IMMEDIATE_CFG_KEYS = new Set(["word_fx", "vrchat"]);   // 再起動不要で即反映
+  // 単語セットは認識させる単語が変わるときだけ再起動が要る。要否はサーバが words_saved で知らせる
+  const IMMEDIATE_CFG_KEYS = new Set(["word_fx", "vrchat", "word_profile"]);   // 再起動不要で即反映
   let pendingCfgPatch = {};
   const flushCfg = debounce(async () => {
     const patch = pendingCfgPatch;
@@ -1249,7 +1250,7 @@
   // 変更もSSE経由でここを通るので、変化を見つけたら警告バーを出す
   const RESTART_KEYS = ["asr_model", "asr_lang", "translate_lang", "precision",
     "device", "silence_ms", "interval", "max_utt", "hotwords_score",
-    "use_hotwords", "word_profile", "collab", "collab_source",
+    "use_hotwords", "collab", "collab_source",
     "collab_process", "collab_device", "self_name", "guest_name",
     "vc_enabled", "vc_wake", "sound_fx"];
 
@@ -1595,10 +1596,10 @@
       }
       else if (m.type === "style") { setPreviewStyle(m); refreshPresets(); }
       else if (m.type === "warn") setWarn(m.kind, m.message, m.active);
-      // 認識辞書・伏せ字・固定訳は開始時に読む。使用中のセット（か共通）なら再起動を促す
+      // 単語の保存・単語セットの切替。伏せ字・固定訳・表記置換はその場で差し替わる。
+      // 認識させる単語が変わったときだけ（サーバが restart で知らせる）再起動を促す
       else if (m.type === "words_saved") {
-        if (running && (!m.profile || m.profile === (cfg.word_profile || "")))
-          $("restartHint").style.display = "";
+        if (running && m.restart) $("restartHint").style.display = "";
       }
       else if (m.type === "vc") vcToast(m.message, m.ok);
       else if (m.type === "theme") { cfg.theme = m.theme; applyTheme(m.theme); }

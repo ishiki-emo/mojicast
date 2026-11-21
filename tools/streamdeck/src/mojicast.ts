@@ -26,6 +26,9 @@ export type DeckState = {
 	fx_groups: Item[];
 	/** カウンター（ガンビット）。古い Mojicast には無い */
 	counters?: Counter[];
+	/** 使用中の単語セット（「共通のみ」は "*"）と一覧。古い Mojicast には無い */
+	word_profile?: string;
+	word_profiles?: Item[];
 };
 
 export type GlobalSettings = { port?: string; key?: string };

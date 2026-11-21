@@ -256,6 +256,11 @@ class CaptionEngine:
         self._logf = None           # 文字起こしログのファイルハンドル（無効時 None）
         self._mask = None           # 禁止ワードの伏せ字化関数（無効時 None）
         self._gloss = None          # 英訳辞書 [(表記, 英訳)]（無効時 None）
+        # 伏せ字・固定訳・表記置換は動作中に差し替える（refresh_words）。認識ループは
+        # 1発話ごとに属性を1回だけ読むので、作り直しと代入の組だけを排他する
+        self._words_lock = threading.Lock()
+        self._session_cfg = None    # 動作中セッションの設定（単語セット名を差し替える）
+        self._hw_baked = None       # 認識モデルに焼き込んだ「認識させる単語」
         self._load_warn = ""        # 直近ロードの非致命的警告（英訳/句読点の失敗）
         self._thread = None
         self._stop = threading.Event()
@@ -341,6 +346,54 @@ class CaptionEngine:
             return None
         pairs.sort(key=lambda p: len(p[0]), reverse=True)   # 長い表記から置換
         return pairs
+
+    @staticmethod
+    def _hotword_entries(cfg):
+        """認識させる単語（共通＋使用中プロファイル）＋ボイスコマンドのウェイクワード"""
+        hw_entries = (wordstore.merged_hotwords(cfg.get("word_profile", ""))
+                      if cfg.get("use_hotwords", True) else [])
+        # ボイスコマンドのウェイクワードも認識誘導へ（かな表記なら誤変換が減る）。
+        # sig に含まれるため、ウェイクワード変更はASR再ロードで反映される。
+        if cfg.get("vc_enabled"):
+            hw_entries = hw_entries + [(w, w, None) for w in
+                                       (str(x).strip() for x in
+                                        cfg.get("vc_wake") or []) if w]
+        return hw_entries
+
+    def _build_words(self, cfg):
+        """伏せ字・固定訳・表記置換を cfg の単語セットで作り直す（排他は呼び出し側）"""
+        self._mask = self._build_masker(cfg)
+        self._gloss = self._build_glossary(cfg)
+        hw_entries = self._hotword_entries(cfg)
+        if hw_entries:
+            from vocab import build_replacer
+            # 表記置換はどのモデルでも有効（認識誘導の有無に関係なく本文を置き換える）
+            self._replacer = build_replacer(hw_entries)
+        else:
+            self._replacer = None
+        return hw_entries
+
+    def refresh_words(self, cfg):
+        """単語セットの切替・保存を、動作中の認識へ止めずに反映する。
+
+        伏せ字・固定訳・表記置換は次の発話から新しいセットで動く。認識させる単語
+        （認識誘導）だけは認識モデルに焼き込むので、次の開始まで前のまま。
+        戻り値: 動作中でなければ None（次の開始で全部読む）。動作中なら
+        「認識させる単語の反映に再起動が要るか」。
+        """
+        with self._state_lock:
+            alive = self._thread is not None and self._thread.is_alive()
+            session = self._session_cfg
+            if not alive or session is None or self._lifecycle_state not in ("starting", "running"):
+                return None
+        with self._words_lock:
+            # セッションの設定（認識ループと同じ dict）も書き換える。ロード中の
+            # 切替でも、このあと _run が組み立てる伏せ字などは新しいセットで作られる
+            session["word_profile"] = cfg.get("word_profile", "")
+            session["mask_char"] = cfg.get("mask_char")   # 伏せ字の文字も単語の画面で変わる
+            hw_entries = self._build_words(session)
+        return bool(self._asr_caps.get("hotwords")
+                    and tuple(hw_entries) != self._hw_baked)
 
     # ---------------- モデルロード ----------------
 
@@ -533,15 +586,9 @@ class CaptionEngine:
         """設定に応じてモデル群をロード（変更が無ければ再利用）"""
         self._load_warn = ""    # このロードでの非致命的な警告（英訳/句読点の失敗など）
         # ホットワードは共通＋使用中プロファイルの合成（内容が変わればASRを再ロード）
-        hw_entries = (wordstore.merged_hotwords(cfg.get("word_profile", ""))
-                      if cfg.get("use_hotwords", True) else [])
-        # ボイスコマンドのウェイクワードも認識誘導へ（かな表記なら誤変換が減る）。
-        # sig に含まれるため、ウェイクワード変更はASR再ロードで反映される。
-        if cfg.get("vc_enabled"):
-            hw_entries = hw_entries + [(w, w, None) for w in
-                                       (str(x).strip() for x in
-                                        cfg.get("vc_wake") or []) if w]
-        sig = (cfg.get("precision", "int8-fp32"), tuple(hw_entries),
+        hw_entries = self._hotword_entries(cfg)
+        self._hw_baked = tuple(hw_entries)
+        sig =(cfg.get("precision", "int8-fp32"), tuple(hw_entries),
                cfg.get("hotwords_score", 2.0),
                cfg.get("asr_model", "k2-ja"), cfg.get("asr_lang", "auto"))
 
@@ -601,12 +648,10 @@ class CaptionEngine:
                 self.on_state("loading", "認識モデルをロード中...")
                 from asr_model import load_by_config
                 hw_path = ""
-                self._replacer = None
                 if hw_entries:
-                    from vocab import write_hotwords, build_replacer
-                    # 表記置換はどのモデルでも有効。認識誘導（hotwords_file）は
-                    # transducer系（k2）のみ対応
-                    self._replacer = build_replacer(hw_entries)
+                    from vocab import write_hotwords
+                    # 認識誘導（hotwords_file）は transducer系（k2）のみ対応。
+                    # 表記置換は _run が _build_words で作る（動作中の差し替えと共通）
                     if model_caps["hotwords"]:
                         # 固定パスに書き出す（mkstempだと毎回%TEMP%に溜まるため）
                         hw_path = write_hotwords(
@@ -773,9 +818,10 @@ class CaptionEngine:
             self._lifecycle_state = "starting"
             self.running = False
             gate = threading.Event()
+            self._session_cfg = dict(cfg)
             thread = threading.Thread(
                 target=self._run_after_start_notice,
-                args=(dict(cfg), gate), daemon=True,
+                args=(self._session_cfg, gate), daemon=True,
                 name="CaptionEngine",
             )
             self._thread = thread
@@ -845,7 +891,8 @@ class CaptionEngine:
         対象は原文が日本語の経路だけ。辞書が「日本語表記→英訳」なので、
         中国語認識（src=zh）では引きようがない（opencc もこれで外れる）。
         """
-        if not (self._gloss and sig[0] in ("fugumt", "m2m") and sig[1] == "ja"):
+        gloss = self._gloss   # 単語セットの切替で差し替わるので1回だけ読む
+        if not (gloss and sig[0] in ("fugumt", "m2m") and sig[1] == "ja"):
             return text
         # 英訳では辞書を全部使う。多言語訳では固有名詞だけに絞る
         # （英訳が大文字で始まるものを固有名詞とみなす）。「配信→stream」
@@ -853,7 +900,7 @@ class CaptionEngine:
         # （実測 2026-08-23: zh は「配信→直播」が「流」に化けた。ko は
         # 逆に「배달＝配達」が「스트림」へ直ったが、副作用の方が大きい）。
         proper_only = sig[0] != "fugumt"
-        for ja, en_word in self._gloss:
+        for ja, en_word in gloss:
             if proper_only and not en_word[:1].isupper():
                 continue
             if ja in text:
@@ -1158,8 +1205,10 @@ class CaptionEngine:
                             if self._asr_caps.get("spaces"):
                                 from asr_model import strip_cjk_spaces
                                 text = strip_cjk_spaces(text)
-                            if self._replacer is not None:
-                                text = self._replacer(text)
+                            # 単語セットの切替で差し替わるので1回だけ読む
+                            replacer = self._replacer
+                            if replacer is not None:
+                                text = replacer(text)
                             # SenseVoice系は句読点を内蔵しているため後段のBERTは
                             # スキップ（日本語以外にBERTは使えない）。数字は
                             # アラビア数字で出ないので numnorm は通す。
@@ -1170,8 +1219,9 @@ class CaptionEngine:
                                     and cfg.get("punctuate", True)
                                     and not self._asr_caps.get("punct")):
                                 text = self._punct(text)
-                            if self._mask is not None:      # 禁止ワードを伏せ字化
-                                m = self._mask(text)
+                            mask = self._mask   # 切替で差し替わるので1回だけ読む
+                            if mask is not None:      # 禁止ワードを伏せ字化
+                                m = mask(text)
                                 masked = m != text
                                 text = m
                         if text:
@@ -1216,8 +1266,9 @@ class CaptionEngine:
                             if (cfg.get("num_arabic", True)
                                     and not self._asr_caps.get("itn")):
                                 p = normalize_numbers(p)
-                            if self._mask is not None:      # 認識中(薄文字)も伏せ字化
-                                p = self._mask(p)
+                            mask = self._mask
+                            if mask is not None:      # 認識中(薄文字)も伏せ字化
+                                p = mask(p)
                             if len(cur) > win and p:
                                 p = "…" + p   # 冒頭が省略されていることを示す
                             self.on_partial(p, speaker)
@@ -1268,8 +1319,10 @@ class CaptionEngine:
                 self._tworker.start()
 
             self._open_log(cfg)             # 文字起こしログをこのセッション用に開く
-            self._mask = self._build_masker(cfg)   # 禁止ワードの伏せ字化を用意
-            self._gloss = self._build_glossary(cfg)   # 英訳辞書（固有名詞の訳を固定）
+            # 禁止ワードの伏せ字化・英訳辞書（固有名詞の訳を固定）・表記置換を用意。
+            # ロード中に単語セットが切り替わっていれば cfg は新しいセット名になっている
+            with self._words_lock:
+                self._build_words(cfg)
             self._stream_error = None
             self.perf = self._fresh_perf()   # セッションごとに計測をリセット
             self._tfail = 0

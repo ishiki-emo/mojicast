@@ -230,7 +230,7 @@
       すべてで伏せ字になります。伏せ字は下の文字を語の文字数ぶん繰り返します（例:「ばか」→「○○」）。
       翻訳をONにしていても<b>伏せ字を含む行は訳さず、日本語のまま出します</b>
       （翻訳すると伏せ字が別の語に化けてしまうため）。
-      変更は<b>次回開始時</b>に反映されます。
+      変更は<b>すぐ</b>反映されます。
     </div>
     <div style="margin-bottom:10px">
       <span data-i18n="wd.mask_label">伏せ字にする文字：</span>
@@ -253,7 +253,7 @@
       例）<b>星野ひかり → Hikari Hoshino</b><br>
       <b>英訳を大文字で始めると中国語・韓国語などの訳にも使われ</b>、
       <b>히카리 호시노</b> のように読みへ置き換わって残ります。小文字で始めた語
-      （例: 文字起こし → transcription）は英訳だけ。変更は<b>次回開始時</b>に反映されます。
+      （例: 文字起こし → transcription）は英訳だけ。変更は<b>すぐ</b>反映されます。
     </div>
     <div class="tools">
       <button class="btn" onclick="$('glossFile').click()" data-i18n="wd.gloss_import">📥 ファイルから取り込む（CSV / JSON）</button>
@@ -831,7 +831,7 @@
     }
     cancelGlossImport();
     await reloadData();
-    glossIoMsg(fmt("wd.gloss_imp_done", "取り込みました（英訳 {gl}）。次回開始時に反映されます",
+    glossIoMsg(fmt("wd.gloss_imp_done", "取り込みました（英訳 {gl}）。すぐ反映されます",
               { gl: r.glossary }), true);
   }
   function cancelGlossImport() {
