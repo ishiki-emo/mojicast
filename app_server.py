@@ -497,7 +497,7 @@ def _vc_commands_path():
 _VC_ACTION_TYPES = ("scene", "box", "preset", "random",
                     "translate_lang", "translate_on", "translate_off", "clear")
 _VC_RANDOM_TARGETS = ("scene", "box", "preset")
-_VC_TRANS_LANGS = ("en", "zh", "zh_tw", "zh_hk", "id", "pt", "es", "ja", "ko")
+_VC_TRANS_LANGS = ("en", "zh", "zh_tw", "zh_hk", "id", "pt", "es", "ja", "ko", "tr")
 
 
 def _valid_vc_command(c):
