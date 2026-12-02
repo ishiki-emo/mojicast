@@ -6,6 +6,7 @@ OSを意識せず動く（tests/test_platform_isolation.py がこの約束を機
 
 macOS側の実装は pywebview が依存する pyobjc（AppKit / Foundation）を利用する。
 """
+import os
 import subprocess
 import sys
 
@@ -106,6 +107,81 @@ def fatal_dialog(msg: str):
     except Exception:
         pass
     return False
+
+
+class DialogUnavailable(Exception):
+    """入力ダイアログを出せなかった（キャンセルとは区別する）"""
+
+
+def ask_text_dialog(msg: str, default: str):
+    """1行入力のダイアログ。入力値を返し、キャンセルなら None。
+    出せなかったら DialogUnavailable（呼び元は手順の案内へフォールバックする）。
+    tkinter は配布物から除外しているので、OS 標準の仕組みを外部プロセスで使う。"""
+    try:
+        if IS_WIN:
+            # 文言は環境変数で渡し、PowerShell 側のクォート解釈を避ける
+            env = dict(os.environ, MOJICAST_MSG=msg, MOJICAST_DEFAULT=default)
+            # VB の InputBox は他の窓の裏に出ることがあるので、TopMost の
+            # 小さなフォームを組む（起動直後は Mojicast の窓がまだ無い）
+            script = r"""
+Add-Type -AssemblyName System.Windows.Forms
+[System.Windows.Forms.Application]::EnableVisualStyles()
+$f = New-Object System.Windows.Forms.Form
+$f.Text = 'Mojicast'; $f.TopMost = $true; $f.StartPosition = 'CenterScreen'
+$f.FormBorderStyle = 'FixedDialog'; $f.MaximizeBox = $false; $f.MinimizeBox = $false
+$f.AutoSize = $true; $f.AutoSizeMode = 'GrowAndShrink'
+$f.Font = New-Object System.Drawing.Font('Yu Gothic UI', 10)
+$p = New-Object System.Windows.Forms.FlowLayoutPanel
+$p.FlowDirection = 'TopDown'; $p.AutoSize = $true; $p.Padding = 12
+$l = New-Object System.Windows.Forms.Label
+$l.Text = $env:MOJICAST_MSG; $l.AutoSize = $true
+$l.MaximumSize = New-Object System.Drawing.Size(520, 0)
+$t = New-Object System.Windows.Forms.TextBox
+$t.Text = $env:MOJICAST_DEFAULT; $t.Width = 160
+$t.Margin = New-Object System.Windows.Forms.Padding(3, 10, 3, 10)
+$b = New-Object System.Windows.Forms.FlowLayoutPanel
+$b.AutoSize = $true
+$ok = New-Object System.Windows.Forms.Button
+$ok.Text = 'このポートで起動'; $ok.AutoSize = $true; $ok.DialogResult = 'OK'
+$ng = New-Object System.Windows.Forms.Button
+$ng.Text = 'キャンセル'; $ng.AutoSize = $true; $ng.DialogResult = 'Cancel'
+$b.Controls.AddRange(@($ok, $ng))
+$p.Controls.AddRange(@($l, $t, $b))
+$f.Controls.Add($p)
+$f.AcceptButton = $ok; $f.CancelButton = $ng
+$f.Add_Shown({ $f.Activate(); $t.Focus(); $t.SelectAll() })
+if ($f.ShowDialog() -ne 'OK') { exit 2 }
+[Console]::Out.Write($t.Text)
+"""
+            r = subprocess.run(
+                ["powershell.exe", "-NoProfile", "-Command", script],
+                env=env, capture_output=True, text=True, timeout=600,
+                creationflags=0x08000000)   # CREATE_NO_WINDOW
+            if r.returncode == 2:
+                return None
+            if r.returncode != 0:
+                raise DialogUnavailable(r.stderr.strip())
+            return r.stdout.strip()
+        if IS_MAC:
+            r = subprocess.run(
+                ["osascript",
+                 "-e", "on run argv",
+                 "-e", 'text returned of (display dialog (item 1 of argv) '
+                       'default answer (item 2 of argv) with title "Mojicast" '
+                       'buttons {"キャンセル", "起動"} default button "起動" '
+                       'cancel button "キャンセル")',
+                 "-e", "end run", msg, default],
+                capture_output=True, text=True, timeout=600)
+            if r.returncode != 0:
+                if "-128" in r.stderr:   # ユーザーがキャンセル
+                    return None
+                raise DialogUnavailable(r.stderr.strip())
+            return r.stdout.strip()
+    except DialogUnavailable:
+        raise
+    except Exception as e:
+        raise DialogUnavailable(str(e)) from e
+    raise DialogUnavailable("unsupported platform")
 
 
 def os_ui_lang() -> str:

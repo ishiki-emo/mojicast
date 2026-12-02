@@ -20,6 +20,7 @@ import webview
 
 import app_server
 import platform_compat
+import wordstore
 
 
 UI_SESSION = int(time.time())  # WebView2が前回のUIを復元しないための起動単位キャッシュキー
@@ -288,6 +289,40 @@ def _port_free(port: int) -> bool:
         return s.connect_ex(("127.0.0.1", port)) != 0
 
 
+def _can_bind(port: int) -> bool:
+    """実際に開けるか。Windows が予約しているポート（WinError 10013）は
+    接続チェックでは見分けられないので、bind して確かめる"""
+    if not _port_free(port):
+        return False
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        try:
+            s.bind(("127.0.0.1", port))
+            return True
+        except OSError:
+            return False
+
+
+def _suggest_port(avoid: int):
+    """被らないポートの候補。既定 8765 に寄せた覚えやすい番号から探す"""
+    for p in list(range(18765, 18800)) + list(range(28765, 28800)):
+        if p != avoid and _can_bind(p):
+            return p
+    return None
+
+
+def _is_mojicast(port: int) -> bool:
+    """そのポートで待ち受けているのが Mojicast 自身か（二重起動の判定）"""
+    import json
+    import urllib.request
+    try:
+        with urllib.request.urlopen(
+                f"http://127.0.0.1:{port}/api/style", timeout=2) as r:
+            json.loads(r.read())
+            return True
+    except Exception:
+        return False
+
+
 def _fatal(msg: str):
     """起動不能エラーの通知。windowed exe ではコンソールが無いのでOSダイアログで出す"""
     if not platform_compat.fatal_dialog(msg):
@@ -295,19 +330,73 @@ def _fatal(msg: str):
     sys.exit(1)
 
 
+def _start_server(port: int) -> int:
+    """サーバを起動して実際に使ったポートを返す。開けなければその場で
+    別のポートを入力してもらう（起動できない状態ではコックピットを開けないため）"""
+    while True:
+        if not _port_free(port):
+            if _is_mojicast(port):
+                _fatal("Mojicast は既に起動しています。\n\n"
+                       "タスクバーやタスクマネージャの Mojicast / msedgewebview2 を\n"
+                       "確認してください。")
+            reason = f"ポート {port} は別のアプリが使っています。"
+        else:
+            try:
+                app_server.start(port)
+                return port
+            except OSError as e:
+                # 待ち受け中のアプリは居ないのに開けないケース。Windows では
+                # WSL/Docker/Hyper-V が winnat でポート範囲を予約していると
+                # WinError 10013 になり、上の接続チェックはすり抜ける
+                reason = (f"ポート {port} を開けません。\n"
+                          "Windows やセキュリティソフトがこのポートを予約・ブロック"
+                          "しています（WSL・Docker・Hyper-V を使っている PC でよく起きます）。\n"
+                          f"（{e.__class__.__name__}: {e}）")
+        port = _ask_port(reason, port)
+
+
+def _ask_port(reason: str, failed: int) -> int:
+    suggest = _suggest_port(failed)
+    manual = (f"設定ファイル {wordstore.data_path('config.json')} の\n"
+              f"\"port\": {failed} を別の番号に書き換えてから起動してください。\n"
+              "（OBS のブラウザソースの URL のポート番号も同じ値に変更）")
+    prompt = (reason + "\n\n別のポート番号で起動します。"
+              + ("空いている番号を入れてあります。" if suggest else "") + "\n"
+              "※ OBS のブラウザソースの URL のポート番号も、この番号に変更してください。")
+    base = prompt
+    while True:
+        try:
+            text = platform_compat.ask_text_dialog(prompt, str(suggest or ""))
+        except platform_compat.DialogUnavailable:
+            _fatal(reason + "\n\n" + manual)
+        if text is None:   # キャンセル
+            sys.exit(1)
+        try:
+            port = int(text)
+        except ValueError:
+            port = 0
+        if 1024 <= port <= 65535:
+            return port
+        prompt = (f"「{text}」はポート番号として使えません。\n"
+                  "1024〜65535 の数字を入力してください。\n\n" + base)
+
+
 def main():
     cfg = app_server.load_config()
     port = cfg.get("port", 8765)
     if not (isinstance(port, int) and 1024 <= port <= 65535):
         port = 8765   # 設定が壊れていても起動は守る
-    if not _port_free(port):
-        _fatal(f"ポート {port} は使用中のため起動できません。\n\n"
-               "・Mojicast が既に起動していないか確認してください\n"
-               "　（タスクバーやタスクマネージャの Mojicast / msedgewebview2）\n"
-               "・別のアプリがこのポートを使っている場合は、コックピットの\n"
-               "　「OBS 連携 → ポート」で変更できます（設定ファイルは data\\config.json）")
 
-    app_server.start(port)
+    used = _start_server(port)
+    if used != port:
+        # 入力されたポートで起動できたので次回以降もそれを使う。
+        # 下の cfg（窓の位置などの参照用）にも反映しておく
+        with app_server._config_lock:
+            saved = app_server.load_config()
+            saved["port"] = used
+            app_server.save_config(saved)
+        cfg["port"] = used
+        port = used
 
     # コックピット等のGUI窓のみ。overlay（OBSに映る字幕）には効かせない。
     # config の ui_scale が "auto" なら起動モニタからの自動判定。
