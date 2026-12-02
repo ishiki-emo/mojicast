@@ -88,6 +88,8 @@
   .preview { position: relative; width: 100%; max-width: 560px; aspect-ratio: 16/9;
     background: repeating-conic-gradient(var(--panel2) 0% 25%, var(--panel) 0% 50%) 0 0/28px 28px;
     border: 1px solid var(--line); border-radius: 10px; cursor: crosshair; overflow: hidden; }
+  /* 縦配信（9:16）。幅いっぱいだと縦に長すぎるので高さで抑える */
+  body.canvas-portrait .preview { aspect-ratio: 9/16; max-width: min(100%, calc(60vh * 9 / 16)); }
   .preview .marker { position: absolute; transform: translate(-50%,-50%);
     cursor: grab; border-radius: 6px; }
   .preview .marker:active { cursor: grabbing; }
@@ -497,12 +499,24 @@
     renderChips(); renderMarkers(); save();
   }
 
+  // 配信画面の向き（コックピットの「横 16:9 / 縦 9:16」）。プレビュー枠の形を本番に揃える。
+  // 部品・演出の大きさは枠の幅に対する割合なので、形を変えたら描き直す
+  function applyCanvas(canvas) {
+    const portrait = canvas === "portrait";
+    if (document.body.classList.contains("canvas-portrait") === portrait) return;
+    document.body.classList.toggle("canvas-portrait", portrait);
+    renderMarkers();
+  }
+  window.addEventListener("message", (e) => {
+    if (e.origin === location.origin && e.data && e.data.mojiCanvas) applyCanvas(e.data.mojiCanvas);
+  });
   // ---------------- 実発火のプレビュー（SSE購読） ----------------
   function connect() {
     const es = new EventSource("/events");
     es.onmessage = (e) => {
       const msg = JSON.parse(e.data);
       if (msg.type === "sound") SFX.play(msg.group, msg.score);
+      else if (msg.type === "canvas") applyCanvas(msg.canvas);
       else if (msg.type === "init" || msg.type === "style") {
         if ("sound_rules" in msg) SFX.setRules(msg.sound_rules);
       }
@@ -519,10 +533,19 @@
     rules = cfg.sound_fx_rules || {};
     $("master").setAttribute("aria-pressed", String(!!cfg.sound_fx));
     sel = groups[0] || null;
+    document.body.classList.toggle("canvas-portrait", cfg.canvas === "portrait");
     // テスト発火・実発火はプレビュー枠の中に縮小表示する
     // （画面全体に出すと、設定画面自体に演出が被って事故に見える）
     SFX.mount($("preview"));
     renderGroups(); renderEditor();
+    // マーカーの大きさは枠の幅に対する割合。スタジオで別の画面を出している間（枠の幅0）に
+    // 向きが変わっても、表示に戻って幅が決まったところで描き直す
+    let lastW = $("preview").clientWidth;
+    if (window.ResizeObserver) new ResizeObserver(() => {
+      const w = $("preview").clientWidth;
+      if (w && w !== lastW && sel) renderMarkers();
+      lastW = w;
+    }).observe($("preview"));
     connect();
   })();
 </script>

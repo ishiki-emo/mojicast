@@ -104,6 +104,8 @@
   .preview { position: relative; width: 100%; aspect-ratio: 16/9;
     background: repeating-conic-gradient(var(--panel2) 0% 25%, var(--panel) 0% 50%) 0 0/24px 24px;
     border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  /* 縦配信（9:16）。幅いっぱいだと縦に長すぎるので高さで抑える */
+  body.canvas-portrait .preview { aspect-ratio: 9/16; width: min(100%, calc(60vh * 9 / 16)); margin: 0 auto; }
   .marker { position: absolute; transform: translate(-50%,-50%); white-space: nowrap; cursor: grab;
     padding: 0 4px; border-radius: 4px; line-height: 1.15; touch-action: none;
     display: flex; align-items: baseline; gap: 4px; }
@@ -609,11 +611,23 @@
   }
 
   // ---------------- 実際の数の変化（SSE） ----------------
+  // 配信画面の向き（コックピットの「横 16:9 / 縦 9:16」）。プレビュー枠の形を本番に揃える。
+  // 部品・演出の大きさは枠の幅に対する割合なので、形を変えたら描き直す
+  function applyCanvas(canvas) {
+    const portrait = canvas === "portrait";
+    if (document.body.classList.contains("canvas-portrait") === portrait) return;
+    document.body.classList.toggle("canvas-portrait", portrait);
+    renderPreview();
+  }
+  window.addEventListener("message", (e) => {
+    if (e.origin === location.origin && e.data && e.data.mojiCanvas) applyCanvas(e.data.mojiCanvas);
+  });
   function connect() {
     const es = new EventSource("/events");
     es.onmessage = (e) => {
       const msg = JSON.parse(e.data);
       if (msg.type === "widget") { values[msg.id] = msg.value; renderValues(); }
+      else if (msg.type === "canvas") applyCanvas(msg.canvas);
       else if ((msg.type === "init" || msg.type === "style") && msg.sound_rules) soundRules = msg.sound_rules;
     };
     es.onerror = () => { es.close(); setTimeout(connect, 1500); };
@@ -631,6 +645,7 @@
     currentPreset = cfg.data.preset || "";
     scenes = sc.data.scenes || []; boxes = bx.data.boxes || []; presets = pr.data.presets || [];
     selId = cards[0]?.id || null;
+    document.body.classList.toggle("canvas-portrait", cfg.data.canvas === "portrait");
     render();
     connect();
   })();

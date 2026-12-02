@@ -61,10 +61,11 @@ def _on_screen(x, y, screens):
     return False
 
 
-def _remembered(key, base_w, base_h, scale, work, cfg, screens):
+def _remembered(key, base_w, base_h, scale, work, cfg, screens, min_size=(900, 600)):
     """前回閉じたときの大きさ・位置を今の環境に合わせて返す → (幅, 高さ, x, y)
 
     記憶が無い・使えない場合は既定サイズと x=y=None（pywebviewが中央へ置く）。
+    min_size は倍率を掛ける前の最小サイズ（設定画面の中身が入りきる大きさ）。
     """
     width, height = _fit(base_w, base_h, scale, work)
     geom = app_server.normalize_window_geometry(
@@ -83,7 +84,7 @@ def _remembered(key, base_w, base_h, scale, work, cfg, screens):
         limit = (max(s[2] for s in screens), max(s[3] for s in screens))
     width, height = _fit(geom["w"], geom["h"], ratio, limit)
     # 最小サイズを下回ると窓を作れない組み合わせが生じる
-    min_w, min_h = _fit(900, 600, scale, work)
+    min_w, min_h = _fit(min_size[0], min_size[1], scale, work)
     width, height = max(width, min_w), max(height, min_h)
 
     x, y = geom.get("x"), geom.get("y")
@@ -141,15 +142,18 @@ class JsApi:
         self._screens = screens   # 全モニタの矩形（記憶した位置が今も見えるかの判定用）
         self._closing = False
 
-    def _open(self, key, title, path, width, height):
+    def _open(self, key, title, path, width, height,
+              background=None, scale=None, min_size=(900, 600)):
         if self._closing:
             return
         # configを読み直さず起動時の実ポートを使う。ポート変更は次回起動時反映で、
         # 変更後・再起動前は config != 実ポートとなり、別窓が接続先を誤るため（見切れず要修正）
         port = self._port
+        scale = self._scale if scale is None else scale
         sep = "&" if "?" in path else "?"
         theme = app_server.load_config().get("theme", "light")
-        background = "#f7f9fc" if theme == "light" else "#0d1117"
+        if background is None:
+            background = "#f7f9fc" if theme == "light" else "#0d1117"
         url = (f"http://127.0.0.1:{port}{path}{sep}s={self._scale}&v={UI_SESSION}"
                f"&theme={theme}")
         url = app_server.authenticated_ui_url(url)
@@ -164,15 +168,15 @@ class JsApi:
             existing.show()
             return
         win_w, win_h, win_x, win_y = _remembered(
-            key, width, height, self._scale, self._work,
-            app_server.load_config(), self._screens)
+            key, width, height, scale, self._work,
+            app_server.load_config(), self._screens, min_size)
         w = webview.create_window(
             f"{title} — Mojicast",
             url,
             width=win_w, height=win_h, x=win_x, y=win_y,
             background_color=background, js_api=self)
         self._windows[key] = w
-        memory = _WindowMemory(key, self._scale)
+        memory = _WindowMemory(key, scale)
         memory.attach(w, win_w, win_h, win_x, win_y)
         self._memories[key] = memory
         w.events.closed += lambda: self._forget(key)
@@ -217,6 +221,36 @@ class JsApi:
     def open_lyric_lab(self):
         """リリック演出の比較デモを別窓で開く"""
         self._open("lyric_lab", "リリック演出ラボ", "/ui/lyric_lab", 1280, 800)
+
+    def open_capture(self):
+        """ウィンドウキャプチャ用の字幕窓（グリーンバック）を開く。
+
+        TikTok LIVE Studio のリンクソースは配信ソフトの外から届く URL しか読めず、
+        localhost の overlay を貼れない。そうした配信ソフトでは、この窓を
+        ウィンドウキャプチャしてクロマキーで抜いてもらう。
+        GUI の拡大率は掛けない（窓の大きさ＝取り込む映像の大きさ）。縦配信用に
+        縦長へ変えても字幕が入るよう、最小サイズは小さく取る。
+        WebView2 は窓が他の窓に隠れても描画を止めない（2026-12-02 実測）ので、
+        配信ソフトの裏に回しても字幕は止まらない。最小化だけは取り込めない。
+        """
+        portrait = app_server.load_config().get("canvas") == "portrait"
+        width, height = (405, 720) if portrait else (960, 540)
+        self._open("capture", "字幕キャプチャ", "/ui/capture", width, height,
+                   background="#00ff00", scale=1.0, min_size=(240, 240))
+        # 前回は別の向きで閉じていた（記憶した大きさが今の向きと逆）なら縦横を入れ替える
+        self.fit_capture()
+
+    def fit_capture(self):
+        """キャプチャ用の字幕窓の縦横を、配信画面の向き（config の canvas）に合わせる。
+        コックピットで向きを切り替えたときにも呼ばれる。大きさは保ったまま入れ替えるだけ"""
+        window = self._windows.get("capture")
+        if window is None:
+            return {"ok": True}
+        portrait = app_server.load_config().get("canvas") == "portrait"
+        w, h = window.width, window.height
+        if w and h and (h > w) != portrait:
+            window.resize(h, w)
+        return {"ok": True}
 
     def close_window(self, key):
         """WebView内の window.close() では閉じられない補助窓をネイティブに閉じる"""

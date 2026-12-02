@@ -26,6 +26,7 @@ _A fully-offline real-time captioning app for live streaming: Japanese speech re
 |---|---|
 | とにかく動かしたい | [使い方（配布版）](#使い方配布版) |
 | OBS に字幕を出したい | [マニュアル 5章](docs/MANUAL.md#5-obs-に字幕を出す) |
+| TikTok LIVE Studio に字幕を出したい | キャプチャ用の字幕窓 — [マニュアル 5章](docs/MANUAL.md#ブラウザソースが使えない配信ソフトtiktok-live-studio-など) |
 | 字幕の見た目を手早く変えたい | 「字幕の見た目」の切替 — [マニュアル 3章](docs/MANUAL.md#字幕の見た目) |
 | 新しい画面が合わない・前の画面に戻したい | ヘッダーの「旧UI」— [マニュアル 3章](docs/MANUAL.md#新ui旧ui) |
 | 自分だけの字幕デザインを作りたい | [スタイル・レイアウト作成ガイド](docs/STYLE_GUIDE.md) |

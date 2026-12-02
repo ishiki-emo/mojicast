@@ -590,6 +590,8 @@
         </div>
         <div class="hint" data-i18n="cp.obs_hint">推奨サイズ: 配信解像度と同じ（例 1920×1080）</div>
         <button class="feature-edit" onclick="openSettings('obs')" style="margin-top:10px" data-i18n="cp.obs_connect">接続設定</button>
+        <button class="feature-edit" onclick="openCapture()" style="margin-top:6px" data-i18n="cp.capture" title="ブラウザソースで字幕を出せない配信ソフト（TikTok LIVE Studio など）向け。ウィンドウキャプチャして緑をクロマキーで抜いてください">キャプチャ用の字幕窓（グリーンバック）</button>
+        <div class="hint" data-i18n="cp.capture_hint">ブラウザソースが使えない配信ソフト（TikTok LIVE Studio など）向け。ウィンドウキャプチャで取り込み、右クリック→「詳細フィルタ」→クロマキー（緑）で抜きます</div>
       </div>
       <div class="studio-nav" style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
         <button onclick="openStudio('pillar=captions')" style="text-align:left;color:var(--dim)" data-i18n="cp.studio">🎨 字幕スタジオ</button>
@@ -1283,6 +1285,11 @@
     } else {
       window.open("/ui/studio" + (query ? "?" + query : ""), "_blank", "width=1120,height=840");
     }
+  }
+  // TikTok LIVE Studio などブラウザソースで localhost を読めない配信ソフト向け
+  function openCapture() {
+    if (window.pywebview && window.pywebview.api && window.pywebview.api.open_capture)
+      window.pywebview.api.open_capture();
   }
   function openSettings(section) {
     const query = section ? "section=" + section : "";

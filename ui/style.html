@@ -155,6 +155,9 @@
     position: absolute; top: 0; left: 0; width: 1920px; height: 1080px;
     transform-origin: 0 0;
   }
+  /* 縦配信（9:16）: 中身を 1080×1920 で組む。幅いっぱいだと縦に長すぎるので高さで抑える */
+  body.canvas-portrait #stage { aspect-ratio: 9/16; width: min(100%, calc(62vh * 9 / 16)); margin: 0 auto; }
+  body.canvas-portrait #stageInner { width: 1080px; height: 1920px; }
   #stageBox { position: absolute; }
   #stageClip { position: absolute; inset: 0; overflow: hidden; }
   #stageScroll { position: absolute; left: 0; right: 0; bottom: 0; }
@@ -471,7 +474,7 @@
       </div>
       <div id="stageWrap">
         <div id="stage">
-          <div class="ptag"><span data-i18n="sy.layout_preview">レイアウトプレビュー（1920×1080の縮小）</span><span id="stageStyleName" style="margin-left:10px;color:rgba(255,255,255,.55)"></span></div>
+          <div class="ptag"><span data-i18n="sy.layout_preview_label">レイアウトプレビュー</span>（<span id="stageDims">1920×1080</span>）<span id="stageStyleName" style="margin-left:10px;color:rgba(255,255,255,.55)"></span></div>
           <div id="stageSpots"></div>
           <div id="stageGuestAvatar" data-label="相手" title="コラボ相手の尻尾が向く先（ドラッグで移動）" data-i18n-title="sy.guest_avatar_t"></div>
           <div id="stageAvatar" data-label="アバター" title="尻尾が向く先（ドラッグで移動）" data-i18n-title="sy.avatar_t"></div>
@@ -566,6 +569,7 @@
     activeBoxId = cj.box || "";
     collabOn = !!cj.collab;   // コラボ中だけ「相手のアバター位置」を出す
     applyTheme(cj.theme);   // 保存済みテーマを確定反映（先読みの上書き）
+    applyCanvas(cj.canvas);   // 配信画面の向き
 
     // フォント選択: おすすめ + システムフォント全部
     // 選択肢は表示言語で出す（data-i18n 付き。言語を切り替えると i18n.js がその場で書き換える）
@@ -1166,11 +1170,26 @@
   ];
   let stageN = 0;
 
-  // ステージ縮小率を実測して #stageInner に適用（1920×1080 → パネル幅）
+  // ステージ縮小率を実測して #stageInner に適用（1920×1080／縦は 1080×1920 → パネル幅）
   function updateStageScale() {
-    const s = ($("stage").clientWidth || 460) / 1920;
+    const portrait = document.body.classList.contains("canvas-portrait");
+    const s = ($("stage").clientWidth || 460) / (portrait ? 1080 : 1920);
     $("stageInner").style.transform = `scale(${s})`;
   }
+  // 配信画面の向き（コックピットの「横 16:9 / 縦 9:16」）。切り替えはその場で追従する
+  function applyCanvas(canvas) {
+    const portrait = canvas === "portrait";
+    document.body.classList.toggle("canvas-portrait", portrait);
+    $("stageDims").textContent = portrait ? "1080×1920" : "1920×1080";
+    updateStageScale();
+  }
+  // 単独の窓なら自分の SSE から、スタジオに埋め込まれているときは親の中継で受け取る
+  window.addEventListener("mojicast-sse", (e) => {
+    if (e.detail && e.detail.type === "canvas") applyCanvas(e.detail.canvas);
+  });
+  window.addEventListener("message", (e) => {
+    if (e.origin === location.origin && e.data && e.data.mojiCanvas) applyCanvas(e.data.mojiCanvas);
+  });
   new ResizeObserver(updateStageScale).observe(document.getElementById("stage"));
 
   // 吹き出しのプレビュー用の文（短い→長いの順。最後は枠いっぱいで文字が縮む長さ）
