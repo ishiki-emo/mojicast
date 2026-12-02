@@ -194,6 +194,8 @@
     background: transparent; color: var(--dim); font-size: 11px; font-weight: 800; }
   .mon-head .mode-switch button:hover { color: var(--text); }
   .mon-head .mode-switch button.active { color: #061117; background: var(--accent); }
+  .mon-head .mode-switch + .mode-switch { margin-left: 0; }
+  #canvasSwitch[hidden] { display: none; }
   #centerPanel { display: flex; flex-direction: column; }
   /* 次回反映の警告バー（動作中に設定を変えたとき。再起動ボタンつき） */
   #restartHint { display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
@@ -485,6 +487,11 @@
       <div class="mon-head">
         <h2 id="monitorTitle" style="margin:0;border:0;padding:0" data-i18n="cp.monitor_title">字幕ログ</h2>
         <span class="rec" id="rec">● REC</span>
+        <!-- 配信画面の向き。プレビュー・スタジオ・キャプチャ用の字幕窓の形が変わる -->
+        <div class="mode-switch" id="canvasSwitch" role="group" aria-label="配信画面の向き" hidden>
+          <button id="canvasLand" aria-pressed="true" class="active" onclick="setCanvas('landscape')" title="横配信（16:9）" data-i18n-title="cp.canvas_land_t" data-i18n="cp.canvas_land">横 16:9</button>
+          <button id="canvasPort" aria-pressed="false" onclick="setCanvas('portrait')" title="縦配信（9:16）。TikTok などの縦型配信向け" data-i18n-title="cp.canvas_port_t" data-i18n="cp.canvas_port">縦 9:16</button>
+        </div>
         <div class="mode-switch" role="group" aria-label="字幕モニタの表示方法">
           <button id="modeLog" aria-pressed="false" onclick="setMonitorMode('log')" data-i18n="cp.mode_log">簡易ログ</button>
           <button id="modePreview" class="active" aria-pressed="true" onclick="setMonitorMode('preview')" data-i18n="cp.mode_preview">配信プレビュー</button>
@@ -501,7 +508,7 @@
         <button class="clr-in" onclick="clearCaptions()" title="OBSに映っている字幕も消えます" data-i18n-title="cp.clear_t" data-i18n="cp.clear">配信の字幕を消す</button>
         <div id="monitor"></div>
         <div id="previewStage" aria-hidden="true">
-          <span class="preview-badge" data-i18n="cp.preview_badge">OBS表示イメージ・1920×1080</span>
+          <span class="preview-badge"><span data-i18n="cp.preview_badge_label">OBS表示イメージ</span>・<span id="previewDims">1920×1080</span></span>
           <div id="previewCanvas"><iframe src="/overlay?cockpit-preview=1" title="OBS字幕プレビュー"></iframe></div>
         </div>
         <div id="guide">
@@ -625,6 +632,8 @@
         </div>
         <div class="hint" data-i18n="cp.obs_hint">推奨サイズ: 配信解像度と同じ（例 1920×1080）</div>
         <button class="feature-edit" onclick="openSettings('obs')" style="margin-top:10px" data-i18n="cp.obs_connect">接続設定</button>
+        <button class="feature-edit" onclick="openCapture()" style="margin-top:6px" data-i18n="cp.capture" title="ブラウザソースで字幕を出せない配信ソフト（TikTok LIVE Studio など）向け。ウィンドウキャプチャして緑をクロマキーで抜いてください">キャプチャ用の字幕窓（グリーンバック）</button>
+        <div class="hint" data-i18n="cp.capture_hint">ブラウザソースが使えない配信ソフト（TikTok LIVE Studio など）向け。ウィンドウキャプチャで取り込み、右クリック→「詳細フィルタ」→クロマキー（緑）で抜きます</div>
       </div>
       <div class="studio-nav" style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
         <button onclick="openStudio('pillar=captions')" style="text-align:left;color:var(--dim)" data-i18n="cp.studio">🎨 字幕スタジオ</button>
@@ -1115,6 +1124,7 @@
     syncMovedToggles();  // 高精度/漢数字/単語エフェクト（各カード・詳細へ移動）を反映
     showGuideIfNew(!cfg.setup_suggested);
     setMonitorMode(cfg.monitor_mode || "preview", false);   // 前回の表示方法で開く
+    setCanvas(cfg.canvas, false);   // 配信画面の向き
     if (!cfg.setup_suggested) initSuggest();   // 初回のみ: 環境に合わせた提案
     $("obsUrl").value = location.origin + "/";
     const dv = await api("/api/devices");
@@ -1394,6 +1404,11 @@
       window.open("/ui/studio" + (query ? "?" + query : ""), "_blank", "width=1120,height=840");
     }
   }
+  // TikTok LIVE Studio などブラウザソースで localhost を読めない配信ソフト向け
+  function openCapture() {
+    if (window.pywebview && window.pywebview.api && window.pywebview.api.open_capture)
+      window.pywebview.api.open_capture();
+  }
   function openSettings(section) {
     const query = section ? "section=" + section : "";
     if (window.pywebview && window.pywebview.api && window.pywebview.api.open_settings) {
@@ -1479,11 +1494,38 @@
   function sizePreviewCanvas() {
     const stage = $("previewStage"), canvas = $("previewCanvas");
     if (!stage || !canvas || !stage.classList.contains("active")) return;
-    const scale = Math.min(stage.clientWidth / 1920, stage.clientHeight / 1080);
-    const width = 1920 * scale, height = 1080 * scale;
+    const [cw, ch] = canvasSize();
+    canvas.style.width = cw + "px";
+    canvas.style.height = ch + "px";
+    const scale = Math.min(stage.clientWidth / cw, stage.clientHeight / ch);
+    const width = cw * scale, height = ch * scale;
     canvas.style.left = Math.max(0, (stage.clientWidth - width) / 2) + "px";
     canvas.style.top = Math.max(0, (stage.clientHeight - height) / 2) + "px";
     canvas.style.transform = `scale(${scale})`;
+  }
+  // 配信画面の向き（横 16:9 / 縦 9:16）。プレビューは本番と同じ論理解像度で描いて縮小する
+  function canvasSize() {
+    return cfg.canvas === "portrait" ? [1080, 1920] : [1920, 1080];
+  }
+  // save=false は起動時の復元・ほかの画面からの知らせ（値を当てるだけ）
+  function setCanvas(canvas, save = true) {
+    canvas = canvas === "portrait" ? "portrait" : "landscape";
+    const changed = cfg.canvas !== canvas;
+    cfg.canvas = canvas;
+    const portrait = canvas === "portrait";
+    $("canvasLand").classList.toggle("active", !portrait);
+    $("canvasPort").classList.toggle("active", portrait);
+    $("canvasLand").setAttribute("aria-pressed", String(!portrait));
+    $("canvasPort").setAttribute("aria-pressed", String(portrait));
+    $("previewDims").textContent = canvasSize().join("×");
+    requestAnimationFrame(sizePreviewCanvas);
+    if (save && changed) {
+      // 保存してから、開いているキャプチャ用の字幕窓の縦横を合わせる
+      api("/api/config", { canvas }).then(() => {
+        if (window.pywebview && window.pywebview.api && window.pywebview.api.fit_capture)
+          window.pywebview.api.fit_capture();
+      });
+    }
   }
   // save=false は起動時の復元（保存済みの値を当てるだけ）
   function setMonitorMode(mode, save = true) {
@@ -1492,6 +1534,7 @@
     monitor.style.display = preview ? "none" : "flex";
     $("previewStage").classList.toggle("active", preview);
     $("previewStage").setAttribute("aria-hidden", String(!preview));
+    $("canvasSwitch").hidden = !preview;   // 向きはプレビューを見ながら選ぶ
     $("modeLog").classList.toggle("active", !preview);
     $("modePreview").classList.toggle("active", preview);
     $("modeLog").setAttribute("aria-pressed", String(!preview));
@@ -1602,6 +1645,7 @@
       }
       else if (m.type === "vc") vcToast(m.message, m.ok);
       else if (m.type === "theme") { cfg.theme = m.theme; applyTheme(m.theme); }
+      else if (m.type === "canvas") setCanvas(m.canvas, false);
       else if (m.type === "ui_variant") location.reload();   // 新UI／旧UIの切替
       else if (m.type === "ui_scale") applyScale(m.ui_scale);
       else if (m.type === "ui_lang") { cfg.ui_lang = m.ui_lang; if (window.MojicastI18n) { window.MojicastI18n.applyLang(m.ui_lang); setState(lastState); syncModelCard(); setMonitorMode(monitorMode, false); } }

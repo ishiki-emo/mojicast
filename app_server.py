@@ -72,6 +72,10 @@ DEFAULT_CONFIG = {
     # コックピットの字幕モニタの表示方法（"preview"=配信プレビュー / "log"=簡易ログ）。
     # GUI窓はプライベートモードで localStorage が起動ごとに消えるため、記憶は config に持つ
     "monitor_mode": "preview",
+    # 配信画面の向き（"landscape"=横 16:9 / "portrait"=縦 9:16）。コックピットの配信
+    # プレビュー・スタジオのレイアウトプレビュー・キャプチャ用の字幕窓の形に使う。
+    # overlay 自体はブラウザソースの大きさに従うので対象外
+    "canvas": "landscape",
     "guide_dismissed": False,   # 「はじめの3ステップ」を閉じた（または字幕が出た）か
     "update_dismissed": "",     # 更新のお知らせを閉じたバージョン（同じ版は再表示しない）
     # 字幕スタジオで最後に編集していた単語セット（None=未記録→配信で使うセットで開く）。
@@ -2029,6 +2033,8 @@ class Handler(BaseHTTPRequestHandler):
                 body["ui_variant"] = "new"
             if "monitor_mode" in body and body.get("monitor_mode") not in ("preview", "log"):
                 body["monitor_mode"] = "preview"
+            if "canvas" in body and body.get("canvas") not in ("landscape", "portrait"):
+                body["canvas"] = "landscape"
             if "update_dismissed" in body and not isinstance(body.get("update_dismissed"), str):
                 body["update_dismissed"] = ""
             if "studio_edit_profile" in body and not isinstance(body.get("studio_edit_profile"), str):
@@ -2104,6 +2110,9 @@ class Handler(BaseHTTPRequestHandler):
                 broadcast({"type": "theme", "theme": cfg.get("theme", "light")})
             if "ui_lang" in body:
                 broadcast({"type": "ui_lang", "ui_lang": cfg.get("ui_lang", "ja")})
+            if "canvas" in body:
+                # 開いているプレビュー（コックピット・スタジオ）の縦横を切り替える
+                broadcast({"type": "canvas", "canvas": cfg.get("canvas", "landscape")})
             if "ui_variant" in body:
                 # 開いているGUI窓はこの合図で読み直し、選んだ版の画面に切り替わる
                 broadcast({"type": "ui_variant", "ui_variant": cfg.get("ui_variant", "new")})
