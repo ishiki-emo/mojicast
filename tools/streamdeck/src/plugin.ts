@@ -12,6 +12,7 @@ import {
 	VrchatAction,
 	VrchatSourceAction,
 	WordFxAction,
+	WordSetAction,
 } from "./actions";
 import { loadGlobalSettings } from "./mojicast";
 
@@ -23,6 +24,7 @@ for (const a of [
 	new SceneAction(),
 	new PresetAction(),
 	new BoxAction(),
+	new WordSetAction(),
 	new RandomAction(),
 	new FxAction(),
 	new CounterAction(),
