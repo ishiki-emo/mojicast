@@ -245,6 +245,22 @@ under the policy below. **Releases up to v1.2.0 are not signed.**
   All team members use multi-factor authentication on GitHub (and will on SignPath).
 - プライバシー: [Privacy policy](docs/PRIVACY.md)
 
+### 配布物の来歴の確認 / Verifying build provenance
+
+v1.2.0 より後の Windows 版（Zip・インストーラ）には、GitHub の
+[artifact attestation](https://docs.github.com/actions/security-for-github-actions/using-artifact-attestations)
+を付けています。「このリポジトリのソースから GitHub Actions がビルドしたもので、開発者の手元で
+作ったり手を加えたりしたものではない」ことを、[GitHub CLI](https://cli.github.com/) で確かめられます。
+
+Windows builds released after v1.2.0 carry a GitHub artifact attestation. You can check that a file
+was built from this repository by GitHub Actions (not on a developer's machine) with the GitHub CLI:
+
+```
+gh attestation verify Mojicast-v<version>-win-x64-setup.exe --repo ishiki-emo/mojicast
+```
+
+Mac 版は対象外です（手元でビルドしています）。The macOS build is not covered.
+
 ## プライバシーポリシー
 
 音声・字幕・設定は外部に送信しません。外部との通信は、AIモデルのダウンロード（Hugging Face）と
