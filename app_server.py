@@ -28,6 +28,7 @@ import vrcchat
 import wordstore
 import local_auth
 import style_schema
+import builtin_names
 import math
 
 APP_VERSION = "1.3.0"
@@ -474,6 +475,11 @@ def _load_presets():
     data = _read_json(_presets_path(), {"presets": []})
     return style_schema.sanitize_items(
         "preset", data.get("presets") if isinstance(data, dict) else None)
+
+
+def _ui_names(kind, items):
+    """画面へ渡す一覧。最初から入っているものの名前・説明を画面の言語にする（保存データは日本語のまま）"""
+    return builtin_names.localize(kind, items, load_config().get("ui_lang", "ja"))
 
 
 def _load_boxes():
@@ -1413,9 +1419,12 @@ def _deck_state():
         engine_state = _engine_state.get("state", "stopped")
     rules = cfg.get("sound_fx_rules") or {}
 
-    def items(path, key):
+    lang = cfg.get("ui_lang", "ja")
+
+    def items(path, key, kind):
+        xs = [x for x in _read_json(path, {key: []})[key] if x.get("id")]
         return [{"id": x.get("id"), "name": x.get("name") or x.get("id")}
-                for x in _read_json(path, {key: []})[key] if x.get("id")]
+                for x in builtin_names.localize(kind, xs, lang)]
 
     return {
         "engine": engine_state,
@@ -1427,10 +1436,11 @@ def _deck_state():
         # シーンは中身（デザイン＋レイアウト）も返す。今のシーンをボタンで点灯させるため
         "scenes": [{"id": x.get("id"), "name": x.get("name") or x.get("id"),
                     "preset": x.get("preset"), "box": x.get("box")}
-                   for x in _read_json(_scenes_path(), {"scenes": []})["scenes"]
+                   for x in builtin_names.localize(
+                       "scene", _read_json(_scenes_path(), {"scenes": []})["scenes"], lang)
                    if x.get("id")],
-        "presets": items(_presets_path(), "presets"),
-        "boxes": items(_boxes_path(), "boxes"),
+        "presets": items(_presets_path(), "presets", "preset"),
+        "boxes": items(_boxes_path(), "boxes", "box"),
         "fx_groups": [{"id": g, "name": g,
                        "ready": bool((rules.get(g) or {}).get("on"))}
                       for g in soundfx.GROUPS],
@@ -1916,11 +1926,14 @@ class Handler(BaseHTTPRequestHandler):
                 return
             self._json({"effects": wordstore.load_effects(p)})
         elif path == "/api/presets":
-            self._json({"presets": _load_presets()})
+            self._json({"presets": _ui_names("preset", _load_presets())})
         elif path == "/api/boxes":
-            self._json({"boxes": _load_boxes()})
+            self._json({"boxes": _ui_names("box", _load_boxes())})
         elif path == "/api/scenes":
-            self._json(_read_json(_scenes_path(), {"scenes": []}))
+            data = _read_json(_scenes_path(), {"scenes": []})
+            if isinstance(data, dict) and isinstance(data.get("scenes"), list):
+                data = dict(data, scenes=_ui_names("scene", data["scenes"]))
+            self._json(data)
         elif path == "/api/vc-commands":
             self._json(_read_json(_vc_commands_path(), {"commands": []}))
         elif path == "/api/gambits":
@@ -1932,10 +1945,10 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/style-defaults":
             # 同梱項目の「初期状態に戻す」と新規作成の基準データ。
             self._json({
-                "presets": _read_json(os.path.join(BASE, "defaults", "presets.json"),
-                                      {"presets": []}).get("presets", []),
-                "boxes": _read_json(os.path.join(BASE, "defaults", "boxes.json"),
-                                    {"boxes": []}).get("boxes", []),
+                "presets": _ui_names("preset", _read_json(
+                    os.path.join(BASE, "defaults", "presets.json"), {"presets": []}).get("presets", [])),
+                "boxes": _ui_names("box", _read_json(
+                    os.path.join(BASE, "defaults", "boxes.json"), {"boxes": []}).get("boxes", [])),
             })
         elif path == "/api/style":
             # overlay が style の取りこぼしに気づいたときの取り直し（final の rev 参照）
@@ -2290,7 +2303,8 @@ class Handler(BaseHTTPRequestHandler):
             self._post_migrate(body)
         elif path == "/api/presets":
             try:
-                presets = style_schema.validate_items("preset", body.get("presets", []))
+                presets = style_schema.validate_items(
+                    "preset", builtin_names.delocalize("preset", body.get("presets", [])))
             except ValueError as e:
                 self._json({"ok": False, "error": "invalid presets", "detail": str(e)}, 400)
                 return
@@ -2342,7 +2356,7 @@ class Handler(BaseHTTPRequestHandler):
             with _gambit_lock:
                 self._json({"ok": True, "value": _get_gambit().values.get(cid, 0)})
         elif path == "/api/scenes":
-            scenes = body.get("scenes", [])
+            scenes = builtin_names.delocalize("scene", body.get("scenes", []))
             ok = (isinstance(scenes, list)
                   and all(isinstance(s, dict) and s.get("id") and s.get("name")
                           and isinstance(s.get("preset"), str)
@@ -2354,7 +2368,8 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"ok": True})
         elif path == "/api/boxes":
             try:
-                boxes = style_schema.validate_items("box", body.get("boxes", []))
+                boxes = style_schema.validate_items(
+                    "box", builtin_names.delocalize("box", body.get("boxes", [])))
             except ValueError as e:
                 self._json({"ok": False, "error": "invalid boxes", "detail": str(e)}, 400)
                 return
