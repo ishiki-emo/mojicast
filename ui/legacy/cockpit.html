@@ -1145,6 +1145,8 @@
     "collab_process", "collab_device", "self_name", "guest_name",
     "vc_enabled", "vc_wake"];
 
+  // 最初から入っているデザイン等の名前は画面の言語で届くので、言語を変えたら取り直す
+  window.addEventListener("mojicast-lang-changed", () => { refreshPresets().catch(() => {}); });
   async function refreshPresets() {   // スタイル/単語/コラボ/モデル窓での保存を反映
     const prev = cfg;
     cfg = await api("/api/config");
