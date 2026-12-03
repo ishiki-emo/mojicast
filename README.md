@@ -218,14 +218,14 @@ pyinstaller --noconfirm Mojicast.spec
 
 Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/)
 
-Windows 版のコード署名を [SignPath Foundation](https://signpath.org/) に申請しています（2026-11-11）。
+Windows 版のコード署名を [SignPath Foundation](https://signpath.org/) に再申請する予定です。
 承認後は、[SignPath.io](https://about.signpath.io/) の無償コード署名（証明書は SignPath Foundation）を使い、
-次の方針で署名します。**v1.2.0 までの配布物は未署名です。**
+次の方針で署名します。**現在の配布物は未署名です。**
 
-We have applied to SignPath Foundation for free code signing of the Windows build
-(2026-11-11). Once approved, the Windows binaries will be signed with a certificate
+We plan to re-apply to SignPath Foundation for free code signing of the Windows build.
+Once approved, the Windows binaries will be signed with a certificate
 by [SignPath Foundation](https://signpath.org/) through [SignPath.io](https://about.signpath.io/),
-under the policy below. **Releases up to v1.2.0 are not signed.**
+under the policy below. **Current releases are not signed.**
 
 - 署名するのは、GitHub Actions 上でこのリポジトリのソースからビルドした Windows 版の `Mojicast.exe` と
   インストーラ（`Mojicast-v*-win-x64-setup.exe`）だけです。署名には毎回、下記の承認者による手動承認が必要です。
