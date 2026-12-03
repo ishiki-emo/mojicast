@@ -26,6 +26,7 @@ _A fully-offline real-time captioning app for live streaming: Japanese speech re
 |---|---|
 | とにかく動かしたい | [使い方（配布版）](#使い方配布版) |
 | OBS に字幕を出したい | [マニュアル 5章](docs/MANUAL.md#5-obs-に字幕を出す) |
+| TikTok LIVE Studio に字幕を出したい | キャプチャ用の字幕窓 — [マニュアル 5章](docs/MANUAL.md#ブラウザソースが使えない配信ソフトtiktok-live-studio-など) |
 | 字幕の見た目を手早く変えたい | 「字幕の見た目」の切替 — [マニュアル 3章](docs/MANUAL.md#字幕の見た目) |
 | 新しい画面が合わない・前の画面に戻したい | ヘッダーの「旧UI」— [マニュアル 3章](docs/MANUAL.md#新ui旧ui) |
 | 自分だけの字幕デザインを作りたい | [スタイル・レイアウト作成ガイド](docs/STYLE_GUIDE.md) |
@@ -217,14 +218,14 @@ pyinstaller --noconfirm Mojicast.spec
 
 Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/)
 
-Windows 版のコード署名を [SignPath Foundation](https://signpath.org/) に申請しています（2026-11-11）。
+Windows 版のコード署名を [SignPath Foundation](https://signpath.org/) に再申請する予定です。
 承認後は、[SignPath.io](https://about.signpath.io/) の無償コード署名（証明書は SignPath Foundation）を使い、
-次の方針で署名します。**v1.2.0 までの配布物は未署名です。**
+次の方針で署名します。**現在の配布物は未署名です。**
 
-We have applied to SignPath Foundation for free code signing of the Windows build
-(2026-11-11). Once approved, the Windows binaries will be signed with a certificate
+We plan to re-apply to SignPath Foundation for free code signing of the Windows build.
+Once approved, the Windows binaries will be signed with a certificate
 by [SignPath Foundation](https://signpath.org/) through [SignPath.io](https://about.signpath.io/),
-under the policy below. **Releases up to v1.2.0 are not signed.**
+under the policy below. **Current releases are not signed.**
 
 - 署名するのは、GitHub Actions 上でこのリポジトリのソースからビルドした Windows 版の `Mojicast.exe` と
   インストーラ（`Mojicast-v*-win-x64-setup.exe`）だけです。署名には毎回、下記の承認者による手動承認が必要です。
@@ -243,6 +244,22 @@ under the policy below. **Releases up to v1.2.0 are not signed.**
 - チームメンバーは GitHub で多要素認証（MFA）を有効にしています（SignPath でも有効にします）。
   All team members use multi-factor authentication on GitHub (and will on SignPath).
 - プライバシー: [Privacy policy](docs/PRIVACY.md)
+
+### 配布物の来歴の確認 / Verifying build provenance
+
+v1.2.0 より後の Windows 版（Zip・インストーラ）には、GitHub の
+[artifact attestation](https://docs.github.com/actions/security-for-github-actions/using-artifact-attestations)
+を付けています。「このリポジトリのソースから GitHub Actions がビルドしたもので、開発者の手元で
+作ったり手を加えたりしたものではない」ことを、[GitHub CLI](https://cli.github.com/) で確かめられます。
+
+Windows builds released after v1.2.0 carry a GitHub artifact attestation. You can check that a file
+was built from this repository by GitHub Actions (not on a developer's machine) with the GitHub CLI:
+
+```
+gh attestation verify Mojicast-v<version>-win-x64-setup.exe --repo ishiki-emo/mojicast
+```
+
+Mac 版は対象外です（手元でビルドしています）。The macOS build is not covered.
 
 ## プライバシーポリシー
 

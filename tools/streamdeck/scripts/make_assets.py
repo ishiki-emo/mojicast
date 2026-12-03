@@ -17,7 +17,7 @@ ROOT = os.path.dirname(HERE)
 PLUGIN = os.path.join(ROOT, "com.ishiki-emo.mojicast.sdPlugin")
 REPO = os.path.dirname(os.path.dirname(ROOT))
 UUID = "com.ishiki-emo.mojicast"
-VERSION = "0.1.0.0"
+VERSION = "0.2.0.0"
 
 NAVY, CYAN, PINK, WHITE = "#03102d", "#00e5ff", "#fd187b", "#FFFFFF"
 ON_BG, OFF_GLYPH = "#062638", "#9aa7bb"
@@ -61,6 +61,14 @@ ACTIONS = [
     dict(id="box", name="レイアウト切替", tip="指定したレイアウトに切り替えます",
          kind="select", pi="select", setting="id", label="レイアウト", icons=(
              '<rect x="26" y="24" width="92" height="68" rx="10"/><path d="M44 74h56"/>',)),
+    dict(id="word-set", name="単語セット切替", tip="使う単語セット（伏せ字・訳の固定・ワード演出など）に切り替えます",
+         kind="select", pi="select", setting="id", label="単語セット",
+         note="伏せ字・訳の固定・表記の置き換え・ワード演出はすぐ切り替わります。認識させる単語だけは、"
+              "切り替え前と違うときに認識の再起動（■ 停止 → ▶ 開始）で反映されます（Mojicast の画面に案内が出ます）。",
+         icons=(
+             # 重ねた単語カード（手前のカードに2行）
+             '<path d="M30 40v42a8 8 0 0 0 8 8h64"/>'
+             '<rect x="42" y="24" width="74" height="54" rx="8"/><path d="M56 42h46M56 60h28"/>',)),
     dict(id="random", name="おまかせ切替", tip="シーン・デザイン・レイアウトをおまかせで切り替えます",
          kind="plain", pi="random", icons=(
              '<path d="M28 38h16c22 0 30 40 52 40h16M28 78h16c22 0 30-40 52-40h16"/>'
@@ -217,7 +225,7 @@ def main():
         "Name": "Mojicast",
         "Version": VERSION,
         "Author": "癒色えも",
-        "Description": "Mojicast（配信用のリアルタイム字幕アプリ）をボタンで操作します。認識の開始・停止、字幕クリア、シーン・デザイン・レイアウトの切替、演出の手動発火、カウンターなど。",
+        "Description": "Mojicast（配信用のリアルタイム字幕アプリ）をボタンで操作します。認識の開始・停止、字幕クリア、シーン・デザイン・レイアウト・単語セットの切替、演出の手動発火、カウンターなど。",
         "UUID": UUID,
         "URL": "https://ishiki-emo.com/mojicast",
         "Icon": "imgs/plugin/marketplace",

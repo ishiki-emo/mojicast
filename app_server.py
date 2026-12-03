@@ -30,7 +30,7 @@ import local_auth
 import style_schema
 import math
 
-APP_VERSION = "1.2.0"
+APP_VERSION = "1.3.0"
 
 # 更新チェック用のマニフェスト（GitHub raw）。リリース時に latest.json を更新する。
 # 中身: {"version": "0.5.1", "url": "<配布ページ>", "notes": "<一行紹介>"}
@@ -72,6 +72,10 @@ DEFAULT_CONFIG = {
     # コックピットの字幕モニタの表示方法（"preview"=配信プレビュー / "log"=簡易ログ）。
     # GUI窓はプライベートモードで localStorage が起動ごとに消えるため、記憶は config に持つ
     "monitor_mode": "preview",
+    # 配信画面の向き（"landscape"=横 16:9 / "portrait"=縦 9:16）。コックピットの配信
+    # プレビュー・スタジオのレイアウトプレビュー・キャプチャ用の字幕窓の形に使う。
+    # overlay 自体はブラウザソースの大きさに従うので対象外
+    "canvas": "landscape",
     "guide_dismissed": False,   # 「はじめの3ステップ」を閉じた（または字幕が出た）か
     "update_dismissed": "",     # 更新のお知らせを閉じたバージョン（同じ版は再表示しない）
     # 字幕スタジオで最後に編集していた単語セット（None=未記録→配信で使うセットで開く）。
@@ -315,10 +319,31 @@ def save_window_geometry(key, geom):
         save_config(cfg)
 
 
-def _notify_words_saved(profile):
-    """認識辞書・伏せ字・固定訳の保存を知らせる。これらは認識エンジンの開始時に読むので、
-    動作中ならコックピットが「再起動で反映」を出す（ワード演出は表示側で即反映のため対象外）"""
-    broadcast({"type": "words_saved", "profile": profile})
+def _refresh_engine_words(profile=None):
+    """単語セットの切替・保存を動作中の認識へ止めずに反映する。
+
+    profile: 保存されたセット（None = 使用中セットの切替）。使用中でも共通でもない
+    セットの保存は認識に関係しないので何もしない。
+    戻り値: 認識させる単語（認識モデルに焼き込む分）の反映に再起動が要るか
+    """
+    cfg = load_config()
+    if profile not in (None, "", cfg.get("word_profile", "")):
+        return False
+    try:
+        return bool(get_engine().refresh_words(cfg))
+    except Exception:   # noqa: BLE001 — 差し替えに失敗したら再起動で読み直してもらう
+        return True
+
+
+def _notify_words_saved(profile=None):
+    """認識辞書・伏せ字・固定訳の保存（profile）や使用中セットの切替（None）を反映して知らせる。
+
+    伏せ字・固定訳・表記置換はその場で差し替わる。認識させる単語だけは開始時に
+    認識モデルへ焼き込むので、変わっていればコックピットが「再起動で反映」を出す
+    （ワード演出は表示側で即反映のため対象外）"""
+    restart = _refresh_engine_words(profile)
+    broadcast({"type": "words_saved", "profile": profile, "restart": restart})
+    return restart
 
 
 def _ui_file(name):
@@ -1411,7 +1436,16 @@ def _deck_state():
                       for g in soundfx.GROUPS],
         # カウンター（ガンビット）: ボタンに今の数を出す。名前と数だけで、きっかけの語は出さない
         "counters": _deck_counters(),
+        # 単語セット: 名前だけ（中身の単語は出さない）。「共通のみ」は id が DECK_COMMON_SET
+        "word_profile": cfg.get("word_profile", "") or DECK_COMMON_SET,
+        "word_profiles": ([{"id": DECK_COMMON_SET, "name": "共通のみ"}]
+                          + [{"id": n, "name": n} for n in wordstore.list_profiles()]),
     }
+
+
+# 単語セット「共通のみ」（word_profile = ""）のボタン上の id。空文字はボタン側で
+# 「未選択」と区別できないため、セット名に使えない文字（* はフォルダ名に使えない）で表す
+DECK_COMMON_SET = "*"
 
 
 def _deck_counters():
@@ -1440,7 +1474,8 @@ def _deck_set(key, value):
 def _deck_action(body):
     """外部操作キーからの1操作を実行して (ok, 通知文) を返す。
 
-    出せるのは配信中に押す操作だけ。任意の文の表示・伏せ字・辞書・ログには触れない。
+    出せるのは配信中に押す操作だけ。任意の文の表示・伏せ字・辞書・ログには触れない
+    （単語セットは選ぶだけで、中身の編集はできない）。
     翻訳の切替は認識の再起動（数秒止まる）を伴うので、ボタンには出さない
     """
     if not isinstance(body, dict):
@@ -1509,6 +1544,22 @@ def _deck_action(body):
             return False, "unknown value"
         vrcchat.configure(_deck_set("vrchat_source", value))
         return True, "VRChatへ送る内容を" + ("訳文" if value == "tr" else "文字起こし") + "にしました"
+    elif action == "word_profile":
+        # 単語セットの切替。伏せ字・固定訳・表記置換は止めずに差し替わる。認識させる
+        # 単語だけは認識モデルに焼き込むので、変わるなら次の開始から（コックピットに案内が出る）
+        sid = body.get("id")
+        name = "" if sid == DECK_COMMON_SET else sid
+        if name and not wordstore.profile_exists(name):
+            return False, "単語セットが見つかりません（削除された可能性があります）"
+        if not isinstance(name, str):
+            return False, "invalid id"
+        _deck_set("word_profile", name)
+        broadcast_style()
+        restart = _notify_words_saved()
+        label = name or "共通のみ"
+        if restart:
+            return True, f"単語セットを「{label}」にしました（認識させる単語は再起動で反映）"
+        return True, f"単語セットを「{label}」にしました"
     elif action == "counter":
         # 手直し・手で数える用。op: add（＋1）/ sub（−1）/ reset（0に戻す）
         cid, op = body.get("id"), body.get("op", "add")
@@ -2029,6 +2080,8 @@ class Handler(BaseHTTPRequestHandler):
                 body["ui_variant"] = "new"
             if "monitor_mode" in body and body.get("monitor_mode") not in ("preview", "log"):
                 body["monitor_mode"] = "preview"
+            if "canvas" in body and body.get("canvas") not in ("landscape", "portrait"):
+                body["canvas"] = "landscape"
             if "update_dismissed" in body and not isinstance(body.get("update_dismissed"), str):
                 body["update_dismissed"] = ""
             if "studio_edit_profile" in body and not isinstance(body.get("studio_edit_profile"), str):
@@ -2098,12 +2151,18 @@ class Handler(BaseHTTPRequestHandler):
             vrcchat.configure(cfg)   # VRChat転送は再起動なしで即反映
             # プリセット・プロファイル変更は表示側へ即反映
             broadcast_style()
+            if "word_profile" in body:
+                # 伏せ字・固定訳・表記置換は動作中の認識へその場で差し替える
+                _notify_words_saved()
             # GUIテーマは開いている全ウインドウへ即時反映する。
             # overlay.html はこのイベントを購読しないためOBS字幕には影響しない。
             if "theme" in body:
                 broadcast({"type": "theme", "theme": cfg.get("theme", "light")})
             if "ui_lang" in body:
                 broadcast({"type": "ui_lang", "ui_lang": cfg.get("ui_lang", "ja")})
+            if "canvas" in body:
+                # 開いているプレビュー（コックピット・スタジオ）の縦横を切り替える
+                broadcast({"type": "canvas", "canvas": cfg.get("canvas", "landscape")})
             if "ui_variant" in body:
                 # 開いているGUI窓はこの合図で読み直し、選んだ版の画面に切り替わる
                 broadcast({"type": "ui_variant", "ui_variant": cfg.get("ui_variant", "new")})
@@ -2156,12 +2215,12 @@ class Handler(BaseHTTPRequestHandler):
                 owned.intersection_update(after)
                 if self.auth_role == "mcp":
                     owned.update(after - before)
-            _notify_words_saved(p)
             if "mask_char" in body:      # 伏せ字文字は全体設定（プロファイル外）
                 with _config_lock:
                     cfg = load_config()
                     cfg["mask_char"] = (body.get("mask_char") or "○").strip() or "○"
                     save_config(cfg)
+            _notify_words_saved(p)   # 伏せ字の文字を保存してから差し替える
             self._json({"ok": True})
         elif path == "/api/glossary":
             p = self._profile_arg(body.get("profile"))

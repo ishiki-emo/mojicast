@@ -272,6 +272,15 @@
     forwardLang((event.detail && event.detail.lang) || "ja");
     if (typeof relabelDynamic === "function") relabelDynamic();
   });
+  // 配信画面の向き（コックピットの「横 16:9 / 縦 9:16」）も埋め込みiframeへ中継する
+  window.addEventListener("mojicast-sse", event => {
+    const m = event.detail || {};
+    if (m.type !== "canvas") return;
+    document.querySelectorAll("iframe.embedded").forEach(frame => {
+      if (frame.getAttribute("src") && frame.contentWindow)
+        frame.contentWindow.postMessage({ mojiCanvas: m.canvas }, location.origin);
+    });
+  });
   function curLang() { return window.MojicastI18n ? window.MojicastI18n.current : "ja"; }
   function childPass() {
     const theme = document.documentElement.dataset.theme === "light" ? "light" : "dark";

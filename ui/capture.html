@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>字幕キャプチャ</title>
+<!--
+  ウィンドウキャプチャ用の字幕窓（TikTok LIVE Studio などブラウザソースで
+  localhost を読めない配信ソフト向け）。単色の背景に OBS と同じ字幕を出し、
+  配信ソフト側でウィンドウキャプチャ＋クロマキーで抜いてもらう。
+
+  overlay は px 指定で 1920×1080 前後のブラウザソースを前提にしているので、
+  コックピットのプレビューと同じく iframe を論理解像度で描いて縮小する。
+  overlay 自体を transform で縮めると、パーティクルなど getBoundingClientRect の
+  座標で置く演出がずれるため（iframe の中なら座標系は論理解像度のまま）。
+-->
+<style>
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden;
+               background: #00ff00; }
+  #canvas { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  #canvas iframe { display: block; width: 100%; height: 100%; border: 0;
+                   background: transparent; }
+</style>
+</head>
+<body>
+<div id="canvas"><iframe src="/overlay" title="字幕" allowtransparency="true"></iframe></div>
+<script>
+  // 背景色は ?bg=RRGGBB で変えられる（既定はグリーンバック）
+  const bg = (new URLSearchParams(location.search).get("bg") || "").replace(/^#/, "");
+  if (/^[0-9a-fA-F]{6}$/.test(bg)) {
+    document.documentElement.style.background = document.body.style.background = "#" + bg;
+  }
+  // 短い辺を 1080 とした論理解像度で描く。横長の窓なら 1920×1080、縦長（TikTok の
+  // 縦配信）なら 1080×1920 相当になり、OBS の推奨サイズ（配信解像度と同じ）と揃う
+  const canvas = document.getElementById("canvas");
+  function fit() {
+    const w = window.innerWidth, h = window.innerHeight;
+    if (!w || !h) return;   // 最小化中など
+    const scale = Math.min(w, h) / 1080;
+    canvas.style.width = (w / scale) + "px";
+    canvas.style.height = (h / scale) + "px";
+    canvas.style.transform = `scale(${scale})`;
+  }
+  window.addEventListener("resize", fit);
+  fit();
+</script>
+</body>
+</html>

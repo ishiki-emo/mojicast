@@ -160,6 +160,29 @@ class LocalAuthTests(AuthFixture, unittest.TestCase):
         self.assertEqual(act({"action": "translate_lang", "lang": "en"})[0], 400)
         self.assertIs(app_server.load_config()["translate"], False)
 
+    def test_deck_word_profile_buttons(self):
+        wordstore.create_profile("雑談")
+        self.addCleanup(lambda: wordstore.delete_profile("雑談"))
+        deck = self.server.auth.rotate(kind="deck")
+        act = lambda body: self.request("POST", "/api/deck/action", body, deck)
+        state = json.loads(self.request("GET", "/api/deck/state", token=deck)[1])
+        # 名前だけ（中身の単語は出さない）。「共通のみ」は空文字の代わりに "*"
+        self.assertEqual(state["word_profiles"][0], {"id": "*", "name": "共通のみ"})
+        self.assertIn({"id": "雑談", "name": "雑談"}, state["word_profiles"])
+        self.assertEqual(state["word_profile"], "*")
+        status, data = act({"action": "word_profile", "id": "雑談"})
+        self.assertEqual(status, 200)
+        res = json.loads(data)
+        self.assertEqual(app_server.load_config()["word_profile"], "雑談")
+        self.assertEqual(res["state"]["word_profile"], "雑談")
+        self.assertIn("「雑談」", res["message"])
+        self.assertEqual(act({"action": "word_profile", "id": "*"})[0], 200)
+        self.assertEqual(app_server.load_config()["word_profile"], "")
+        # 存在しないセット・名前として不正な指定・指定なしは拒否し、設定は変えない
+        for bad in ({"id": "no-such"}, {"id": "../x"}, {"id": 3}, {}):
+            self.assertEqual(act({"action": "word_profile", **bad})[0], 400, bad)
+        self.assertEqual(app_server.load_config()["word_profile"], "")
+
     def test_deck_counter_buttons(self):
         app_server._write_json(app_server._gambits_path(), {"cards": [
             {"id": "c1", "name": "やばい", "triggers": [{"type": "word", "words": ["やばい"]}]}]})

@@ -1,9 +1,9 @@
 {
   "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
   "Name": "Mojicast",
-  "Version": "0.1.0.0",
+  "Version": "0.2.0.0",
   "Author": "癒色えも",
-  "Description": "Mojicast（配信用のリアルタイム字幕アプリ）をボタンで操作します。認識の開始・停止、字幕クリア、シーン・デザイン・レイアウトの切替、演出の手動発火、カウンターなど。",
+  "Description": "Mojicast（配信用のリアルタイム字幕アプリ）をボタンで操作します。認識の開始・停止、字幕クリア、シーン・デザイン・レイアウト・単語セットの切替、演出の手動発火、カウンターなど。",
   "UUID": "com.ishiki-emo.mojicast",
   "URL": "https://ishiki-emo.com/mojicast",
   "Icon": "imgs/plugin/marketplace",
@@ -151,6 +151,33 @@
         },
         {
           "Image": "imgs/actions/box/key1",
+          "TitleAlignment": "bottom",
+          "FontSize": 11,
+          "ShowTitle": true
+        }
+      ]
+    },
+    {
+      "Name": "単語セット切替",
+      "UUID": "com.ishiki-emo.mojicast.word-set",
+      "Icon": "imgs/actions/word-set/icon",
+      "Tooltip": "使う単語セット（伏せ字・訳の固定・ワード演出など）に切り替えます",
+      "PropertyInspectorPath": "ui/word-set.html",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "SupportedInMultiActions": true,
+      "UserTitleEnabled": true,
+      "States": [
+        {
+          "Image": "imgs/actions/word-set/key0",
+          "TitleAlignment": "bottom",
+          "FontSize": 11,
+          "ShowTitle": true
+        },
+        {
+          "Image": "imgs/actions/word-set/key1",
           "TitleAlignment": "bottom",
           "FontSize": 11,
           "ShowTitle": true
