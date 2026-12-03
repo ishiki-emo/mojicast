@@ -17,7 +17,7 @@ ROOT = os.path.dirname(HERE)
 PLUGIN = os.path.join(ROOT, "com.ishiki-emo.mojicast.sdPlugin")
 REPO = os.path.dirname(os.path.dirname(ROOT))
 UUID = "com.ishiki-emo.mojicast"
-VERSION = "0.1.0.0"
+VERSION = "0.2.0.0"
 
 NAVY, CYAN, PINK, WHITE = "#03102d", "#00e5ff", "#fd187b", "#FFFFFF"
 ON_BG, OFF_GLYPH = "#062638", "#9aa7bb"

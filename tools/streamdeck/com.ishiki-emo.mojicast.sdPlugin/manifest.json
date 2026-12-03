@@ -1,7 +1,7 @@
 {
   "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
   "Name": "Mojicast",
-  "Version": "0.1.0.0",
+  "Version": "0.2.0.0",
   "Author": "癒色えも",
   "Description": "Mojicast（配信用のリアルタイム字幕アプリ）をボタンで操作します。認識の開始・停止、字幕クリア、シーン・デザイン・レイアウト・単語セットの切替、演出の手動発火、カウンターなど。",
   "UUID": "com.ishiki-emo.mojicast",
