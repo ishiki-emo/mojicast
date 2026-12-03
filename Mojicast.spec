@@ -110,12 +110,14 @@ else:
 # そのまま入っていて、ビルドする環境ごとに配布物の中身が変わってしまう。
 # 実行時は使わない値なので、パスを /install（python-build-standalone 本来の値）に
 # 置き換えた複製を作り、pathex で標準ライブラリより先に見つけさせる。
-# Windows の Python にはこのモジュールが無いので何もしない
+# Windows の Python にはこのモジュールが無いので何もしない（名前を求める
+# _get_sysconfigdata_name も sys.abiflags の無い Windows では落ちるので呼ばない）
 import sysconfig as _sysconfig
 _SANITIZED_DIR = os.path.join(workpath, "sanitized")
-_sysconfig_src = os.path.join(_sysconfig.get_path("stdlib"),
-                              _sysconfig._get_sysconfigdata_name() + ".py")
-if os.path.isfile(_sysconfig_src):
+_sysconfig_src = ("" if os.name == "nt" else
+                  os.path.join(_sysconfig.get_path("stdlib"),
+                               _sysconfig._get_sysconfigdata_name() + ".py"))
+if _sysconfig_src and os.path.isfile(_sysconfig_src):
     with open(_sysconfig_src, encoding="utf-8") as _f:
         _src = _f.read()
     for _leak in (sys.base_prefix, os.path.expanduser("~")):
