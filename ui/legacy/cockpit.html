@@ -921,7 +921,7 @@
   const T = (key, jaDefault) => window.MojicastI18n ? window.MojicastI18n.t(key, jaDefault) : jaDefault;
   const TR_NAMES = { en: "英訳", zh: "中国語訳", zh_tw: "台湾繁体字訳",
     zh_hk: "香港繁体字訳", id: "インドネシア語訳", pt: "ポルトガル語訳", es: "スペイン語訳",
-    ja: "日本語訳", ko: "韓国語訳" };
+    tr: "トルコ語訳", ja: "日本語訳", ko: "韓国語訳" };
   function syncModelCard() {
     const lang = cfg.translate_lang || "en";
     $("transFeatureLabel").textContent = T("trg." + lang, TR_NAMES[lang] || lang + "訳");

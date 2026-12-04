@@ -373,9 +373,30 @@ _STREAM_TERMS_ES = [
     (re.compile(r"コメ欄"), "chat"),
     (re.compile(r"チャンネル登録(?!者)"), "suscripción al canal"),
 ]
+# トルコ語向け（実測 2026-12-05・実配信ログ4,578行のうち「配信」を含む166行）。
+# 「配信」は無置換だとほぼ全部が配送（teslimat）になる。
+#   - 前後の空白は必須。空白なしの "canlı yayın" は直前の文字とつながって
+#     166行中9行が "kanlı yayın"（血まみれの放送）に化けた。空白ありは0件・
+#     159行で訳語が残る
+#   - "yayın" 単独は 59行しか残らず、"live stream" も 104行止まり
+#   - チャンネル登録は置換すると "canala" と綴りが崩れるので入れない
+#     （無置換の "Kanal kaydı" で通じる）
+#   - 木曜だけ水曜（Çarşamba）に取り違える（実ログ2/2・合成文8行中2行）。
+#     ほかの曜日は無置換で合っていて、置換すると逆に曜日が落ちる（火・金）
+#     ので、木曜だけ固定する
+_STREAM_TERMS_TR = [
+    (re.compile(r"スーパーチャット|スパチャ"), "Super Chat"),
+    (re.compile(r"配信者"), " yayıncı "),
+    (re.compile(r"生配信|配信"), " canlı yayın "),
+    (re.compile(r"切り抜き"), " klip "),
+    (re.compile(r"歌枠"), " karaoke yayını "),
+    (re.compile(r"コメ欄"), " chat "),
+    (re.compile(r"木曜日?"), " Perşembe "),
+]
 # ja→M2M の事前置換（翻訳先ごと）
 _STREAM_TERMS_M2M = {"zh": _STREAM_TERMS_ZH, "id": _STREAM_TERMS_ID,
-                     "pt": _STREAM_TERMS_PT, "es": _STREAM_TERMS_ES}
+                     "pt": _STREAM_TERMS_PT, "es": _STREAM_TERMS_ES,
+                     "tr": _STREAM_TERMS_TR}
 
 # M2M-100 が持つ言語コード（facebook/m2m100_418M のモデルカード）。
 # 設定 translate_extra_langs（非保証の追加言語）の検証に使う
@@ -491,7 +512,7 @@ def translate_m2m(text: str, src: str = "ja", tgt: str = "zh",
     zh_tw/zh_hk はモデル上ではzhへ翻訳し、出力をOpenCCで地域表記へ変換する。
     広東語yueはM2M-100非対応のため翻訳先には使わない（音声認識のみ）。
 
-    - ja→zh/id/pt/es のとき配信用語の事前置換（_STREAM_TERMS_M2M）を適用
+    - ja→zh/id/pt/es/tr のとき配信用語の事前置換（_STREAM_TERMS_M2M）を適用
     - repetition_penalty 省略時は言語別の既定を使う: greedy だと相槌・
       繰り返し口語で反復暴走するため、韓国語（実測 2026-07-22）に続き
       中国語も 1.2（#7 実測 2026-08-18: 実配信3298文中90件の暴走が、

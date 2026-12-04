@@ -90,13 +90,13 @@ def _translate_signature(plan, aux_precision):
     return plan + ((aux_precision,) if plan[0] == "fugumt" else ())
 
 
-TRANSLATE_LANGS = ("en", "zh", "zh_tw", "zh_hk", "id", "pt", "es", "ja", "ko")
+TRANSLATE_LANGS = ("en", "zh", "zh_tw", "zh_hk", "id", "pt", "es", "ja", "ko", "tr")
 MAX_TRANSLATE_TARGETS = 3   # 同時に出す翻訳先の上限（画面の段数とCPU負荷の兼ね合い）
 
 _TRANS_LABEL = {"en": "英訳", "zh": "中国語（簡体字）訳",
                 "zh_tw": "中国語（台湾繁体字）訳", "zh_hk": "中国語（香港繁体字）訳",
                 "ja": "日本語訳", "ko": "韓国語訳", "id": "インドネシア語訳",
-                "pt": "ポルトガル語訳", "es": "スペイン語訳"}
+                "pt": "ポルトガル語訳", "es": "スペイン語訳", "tr": "トルコ語訳"}
 
 
 def extra_translate_langs(cfg):
