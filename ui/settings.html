@@ -201,9 +201,9 @@
             <option value="id" data-i18n="st.tl_id">インドネシア語</option>
             <option value="pt" data-i18n="st.tl_pt">ポルトガル語</option>
             <option value="es" data-i18n="st.tl_es">スペイン語</option>
+            <option value="tr" data-i18n="st.tl_tr">トルコ語</option>
             <option value="ja" data-i18n="st.tl_ja">日本語</option>
             <option value="ko" data-i18n="st.tl_ko">韓国語（試験的）</option>
-            <option value="tr" data-i18n="st.tl_tr">トルコ語</option>
           </select></div>
           <div class="field"><label for="translateLang2" data-i18n="st.f_translang2">2つ目の翻訳先（同時に表示）</label><select id="translateLang2" class="tl-extra"></select></div>
           <div class="field"><label for="translateLang3" data-i18n="st.f_translang3">3つ目の翻訳先（同時に表示）</label><select id="translateLang3" class="tl-extra"></select></div>
@@ -482,7 +482,7 @@
     let src = sv && cfg.asr_lang && !["auto","ja"].includes(cfg.asr_lang) ? cfg.asr_lang : "ja";
     if (src === "yue") src = "zh";
     const names = {ja:"日本語",zh:"中国語",en:"英語",ko:"韓国語",id:"インドネシア語",
-      pt:"ポルトガル語",es:"スペイン語",
+      pt:"ポルトガル語",es:"スペイン語",tr:"トルコ語",
       zh_tw:"中国語（台湾繁体字）",zh_hk:"中国語（香港繁体字）"};
     const routeText = tgt => {
       const regional = ["zh_tw", "zh_hk"].includes(tgt);
@@ -627,7 +627,7 @@
   ];
   const VC_LANGS = [["en","英語"],["zh","中国語（簡体字）"],["zh_tw","中国語（繁体字）"],
     ["zh_hk","広東語"],["id","インドネシア語"],["pt","ポルトガル語"],["es","スペイン語"],
-    ["ja","日本語"],["ko","韓国語"]];
+    ["tr","トルコ語"],["ja","日本語"],["ko","韓国語"]];
   const VC_RANDOM_TARGETS = [["scene","シーン"],["preset","デザイン"],["box","レイアウト"]];
 
   function vcTargetOptions(type, cur) {

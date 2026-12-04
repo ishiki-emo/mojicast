@@ -146,6 +146,24 @@ class M2MStreamTermsTests(unittest.TestCase):
         translate.translate_m2m("チャンネル登録お願いします", "ja", "pt")
         self.assertEqual(self.fake.text, "チャンネル登録お願いします")
 
+    def test_turkish_stream_terms_are_space_padded(self):
+        # 空白なしの "canlı yayın" は直前の文字とつながって "kanlı yayın"
+        # （血まみれの放送）に化ける（実測 2026-12-05・166行中9行）
+        translate.translate_m2m("この配信では", "ja", "tr")
+        self.assertEqual(self.fake.text, "この canlı yayın では")
+        translate.translate_m2m("配信者のスパチャ", "ja", "tr")
+        self.assertEqual(self.fake.text, " yayıncı のSuper Chat")
+
+    def test_turkish_fixes_thursday_only(self):
+        # 木曜だけ水曜（Çarşamba）に取り違える。ほかの曜日は置換すると落ちる
+        translate.translate_m2m("木曜日と火曜日", "ja", "tr")
+        self.assertEqual(self.fake.text, " Perşembe と火曜日")
+
+    def test_turkish_keeps_channel_subscription_untouched(self):
+        # 置換すると "canala" と綴りが崩れる
+        translate.translate_m2m("チャンネル登録お願いします", "ja", "tr")
+        self.assertEqual(self.fake.text, "チャンネル登録お願いします")
+
     def test_new_targets_use_repetition_penalty_but_english_does_not(self):
         translate.translate_m2m("うんうん", "ja", "th")
         self.assertEqual(self.fake.kwargs["repetition_penalty"], 1.2)

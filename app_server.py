@@ -53,7 +53,7 @@ DEFAULT_CONFIG = {
     "asr_lang": "auto",     # sensevoice時の認識言語（auto/ja/zh/en/ko/yue）
     "setup_suggested": False,  # 初回の「おすすめ設定」提案を表示済みか
     "use_hotwords": True, "hotwords_score": 2.0, "translate": False,
-    "translate_lang": "en",  # 翻訳先（en/zh/zh_tw/zh_hk/id/pt/es/ja/ko）。複数時は先頭＝主言語
+    "translate_lang": "en",  # 翻訳先（en/zh/zh_tw/zh_hk/id/pt/es/tr/ja/ko）。複数時は先頭＝主言語
     "translate_langs": [],   # 複数の翻訳先（表示順・最大3）。空なら translate_lang の1言語
     # 非保証の追加翻訳先（M2M-100 の言語コード。例 ["th", "vi"]）。画面には無い裏口で、
     # ここに書くと設定画面の翻訳先に「（非保証）」付きで並ぶ。品質は測っていない
