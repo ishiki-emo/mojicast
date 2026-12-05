@@ -1,13 +1,13 @@
 # Mojicast
 
-**配信用リアルタイム字幕アプリ — 音声認識・句読点付け・英訳まで、すべてローカルで。**
+**配信用リアルタイム字幕アプリ — 音声認識・句読点付け・翻訳まで、すべてローカルで。**
 
-_A fully-offline real-time captioning app for live streaming: Japanese speech recognition, punctuation, and English translation — all running locally on your PC._
+_A free, fully offline real-time captioning app for live streamers: Japanese speech recognition, punctuation, and translation into up to 3 languages at once — all running locally on your PC. Works with OBS, YouTube Live, Twitch and TikTok LIVE Studio._
 
 日本語の話し声をリアルタイムに字幕化し、OBS のブラウザソースに重ねられます。音声はネットに送られず、
 モデルの推論も含めてすべてお使いの PC の中だけで動きます。
 
-🌐 **製品ページ: [ishiki-emo.com/mojicast](https://ishiki-emo.com/mojicast/)** — できること・はじめかた・いま Mojicast で配信中のチャンネル
+🌐 **製品ページ: [ishiki-emo.com/mojicast](https://ishiki-emo.com/mojicast/)** — できること・はじめかた・いま Mojicast で配信中のチャンネル（[English](https://ishiki-emo.com/mojicast/en/)）
 
 [![1対1コラボ字幕のデモ — クリックでデモ動画へ](docs/images/hero_video.jpg)](https://youtu.be/GObqilowmkU)
 
